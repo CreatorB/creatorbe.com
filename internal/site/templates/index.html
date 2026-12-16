@@ -1,0 +1,159 @@
+{{define "index.html"}}<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Profile.Title}}</title>
+<meta name="description" content="{{.Profile.Description}}">
+<meta name="author" content="{{.Profile.RealName}}">
+<meta name="keywords" content="Hasan IT, Hasan Basri, CreatorB, fullstack developer, IT generalist, Bogor, portofolio, open source, Go">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+<meta name="theme-color" content="#0b1020">
+<link rel="canonical" href="{{.Profile.SiteURL}}/">
+<link rel="alternate" type="application/rss+xml" title="{{.Profile.Title}}" href="{{.Profile.SiteURL}}/feed.xml">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css">
+<meta property="og:type" content="profile">
+<meta property="og:site_name" content="{{.Profile.SiteName}}">
+<meta property="og:title" content="{{.Profile.Title}}">
+<meta property="og:description" content="{{.Profile.Description}}">
+<meta property="og:url" content="{{.Profile.SiteURL}}/">
+<meta property="og:image" content="{{.Profile.Avatar}}">
+<meta property="og:locale" content="id_ID">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="{{.Profile.Title}}">
+<meta name="twitter:description" content="{{.Profile.Description}}">
+<meta name="twitter:image" content="{{.Profile.Avatar}}">
+<link rel="me" href="{{.Profile.GitHubURL}}">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Person",
+  "name": "{{.Profile.RealName}}",
+  "alternateName": ["{{.Profile.SiteName}}", "{{.Profile.GitHubName}}"],
+  "jobTitle": "{{.Profile.Role}}",
+  "description": "{{.Profile.Description}}",
+  "url": "{{.Profile.SiteURL}}/",
+  "image": "{{.Profile.Avatar}}",
+  "address": {
+    "@type": "PostalAddress",
+    "addressLocality": "Bogor",
+    "addressCountry": "ID"
+  },
+  "sameAs": ["{{.Profile.GitHubURL}}", "{{.Profile.BlogURL}}"],
+  "knowsAbout": ["Go", "PHP", "Kotlin", "Dart", "TypeScript", "Linux", "Networking", "WebDAV", "Self-hosting"]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#isi">Lompat ke isi</a>
+<header class="topbar">
+  <div class="wrap topbar-in">
+    <a class="brand" href="/"><span class="brand-mark">HI</span><span>{{.Profile.SiteName}}</span></a>
+    <nav class="nav" aria-label="Navigasi utama">
+      <a href="#tentang">Tentang</a>
+      <a href="#proyek">Proyek</a>
+      <a href="#perkakas">Perkakas</a>
+      <a href="#blog">Blog</a>
+      <a href="{{.Profile.GitHubURL}}" rel="me noopener">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="isi">
+  <section class="hero">
+    <div class="wrap hero-in">
+      <p class="eyebrow">{{.Profile.Role}} - {{.Profile.Location}}</p>
+      <h1>{{.Profile.SiteName}}</h1>
+      <p class="lede">{{.Profile.RealName}} ({{.Profile.GitHubName}}) membangun web, aplikasi Android, dan perkakas sistem yang dipakai sendiri. Semuanya kode terbuka, dikerjakan sendiri dari server sampai basis data.</p>
+      <div class="cta">
+        <a class="btn btn-primary" href="#proyek">Lihat proyek</a>
+        <a class="btn" href="{{.Profile.GitHubURL}}" rel="me noopener">GitHub</a>
+        <a class="btn" href="{{.Profile.BlogURL}}" rel="noopener">Blog</a>
+      </div>
+      <ul class="stats" aria-label="Statistik profil">
+        {{range .Profile.Stats}}<li><strong>{{.Value}}</strong><span>{{.Label}}</span></li>{{end}}
+      </ul>
+    </div>
+  </section>
+
+  <section id="tentang" class="section">
+    <div class="wrap">
+      <h2>Tentang</h2>
+      <div class="about">
+        <img class="avatar" src="{{.Profile.Avatar}}" alt="Foto profil {{.Profile.RealName}}" width="96" height="96" loading="lazy">
+        <div>
+          {{range .Profile.Highlights}}<p>{{.}}</p>{{end}}
+          <p class="muted">Berbasis di {{.Profile.Location}}, aktif di GitHub sejak {{.Profile.Since}}. Terbuka untuk proyek, kolaborasi, dan pekerjaan sama.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="proyek" class="section alt">
+    <div class="wrap">
+      <h2>Proyek pilihan</h2>
+      <p class="muted">Semua kode ada terbuka di GitHub, siap dipelajari dan dipakai.</p>
+      <div class="grid">
+        {{range .Projects}}
+        <article class="card">
+          <div class="card-head">
+            <h3><a href="{{.URL}}" rel="noopener">{{.Name}}</a></h3>
+            <span class="tag">{{.Language}}</span>
+          </div>
+          <p>{{.Summary}}</p>
+          <div class="card-meta"><span>{{.Kind}}</span>{{if .Stars}}<span>{{.Stars}}</span>{{end}}</div>
+        </article>
+        {{end}}
+      </div>
+      <p class="center"><a class="btn" href="{{.Profile.GitHubURL}}?tab=repositories">Semua repository</a></p>
+    </div>
+  </section>
+
+  <section id="perkakas" class="section">
+    <div class="wrap">
+      <h2>Perkakas sendiri</h2>
+      <p class="muted">Perkakas yang saya buat untuk devices sendiri, dipakai lewat satu perintah dan bisa dijalankan dari URL GitHub.</p>
+      <div class="grid grid-4">
+        {{range .Tools}}
+        <article class="card card-compact">
+          <h3><a href="{{.Repo}}" rel="noopener">{{.Name}}</a></h3>
+          <p>{{.Detail}}</p>
+        </article>
+        {{end}}
+      </div>
+    </div>
+  </section>
+
+  <section id="blog" class="section alt">
+    <div class="wrap">
+      <h2>Blog terbaru</h2>
+      <div class="grid grid-4">
+        {{range .BlogPosts}}
+        <article class="card card-compact">
+          <p class="meta">{{.Category}} - {{.Date}}</p>
+          <h3><a href="{{.URL}}" rel="noopener">{{.Title}}</a></h3>
+        </article>
+        {{end}}
+      </div>
+      <p class="center"><a class="btn" href="{{.Profile.BlogURL}}" rel="noopener">Baca semua tulisan</a></p>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wrap footer-in">
+    <div>
+      <p><strong>{{.Profile.SiteName}}</strong> - {{.Profile.Role}}</p>
+      <p class="muted">{{.Profile.Location}} - aktif sejak {{.Profile.Since}}</p>
+    </div>
+    <nav class="footer-nav" aria-label="Tautan footer">
+      <a href="{{.Profile.GitHubURL}}" rel="me noopener">GitHub</a>
+      <a href="{{.Profile.BlogURL}}" rel="noopener">Blog</a>
+      <a href="{{.Profile.Contact}}" rel="noopener">Kontak</a>
+      <a href="{{.Profile.SiteURL}}/sitemap.xml">Sitemap</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>{{end}}
