@@ -355,7 +355,7 @@ func TestExternalLinksOpenInNewTab(t *testing.T) {
 	}
 }
 
-func TestFooterLinksToSourceRepository(t *testing.T) {
+func TestFooterCraftedWithAndDownloadNow(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
 	body := recorder.Body.String()
@@ -365,8 +365,67 @@ func TestFooterLinksToSourceRepository(t *testing.T) {
 		t.Fatal("footer missing")
 	}
 	footer := body[footerStart:]
-	needle := `<p class="source"><a href="https://github.com/CreatorB/creatorbe.com" target="_blank" rel="noopener noreferrer">`
-	if !strings.Contains(footer, needle) {
-		t.Errorf("footer is missing the source repository link %q", needle)
+
+	required := []string{
+		"Crafted with ",
+		`class="heart"`,
+		" in Go",
+		"Download Now",
+		`href="https://github.com/CreatorB/creatorbe.com/releases/latest"`,
+	}
+	for _, needle := range required {
+		if !strings.Contains(footer, needle) {
+			t.Errorf("footer is missing %q", needle)
+		}
+	}
+
+	crafted := strings.Index(footer, "Crafted with ")
+	mark := strings.Index(footer, `class="source-mark"`)
+	download := strings.Index(footer, "Download Now")
+	if mark < crafted {
+		t.Error("the GitHub mark must not sit in front of the crafted text")
+	}
+	if mark > download {
+		t.Error("the GitHub mark must belong to the download action")
+	}
+}
+
+func TestBackToTopButton(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
+	body := recorder.Body.String()
+
+	required := []string{
+		`id="to-top"`,
+		`class="fab"`,
+		`aria-label="Back to top"`,
+		`type="button"`,
+	}
+	for _, needle := range required {
+		if !strings.Contains(body, needle) {
+			t.Errorf("page is missing %q", needle)
+		}
+	}
+}
+
+func TestFooterAndFabStylesAreShipped(t *testing.T) {
+	handler := newTestServer()
+
+	style := httptest.NewRecorder()
+	handler.ServeHTTP(style, httptest.NewRequest(http.MethodGet, "/static/style.css", nil))
+	css := style.Body.String()
+	for _, needle := range []string{".source-download", ".source-note .heart", ".fab.is-visible"} {
+		if !strings.Contains(css, needle) {
+			t.Errorf("stylesheet is missing %q", needle)
+		}
+	}
+
+	script := httptest.NewRecorder()
+	handler.ServeHTTP(script, httptest.NewRequest(http.MethodGet, "/static/app.js", nil))
+	js := script.Body.String()
+	for _, needle := range []string{"to-top", "is-visible"} {
+		if !strings.Contains(js, needle) {
+			t.Errorf("app.js is missing %q", needle)
+		}
 	}
 }
