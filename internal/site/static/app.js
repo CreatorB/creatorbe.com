@@ -32,19 +32,22 @@
   }
 
   var toTop = document.getElementById('to-top');
-  var brand = document.querySelector('.brand');
+  var content = document.getElementById('content');
   var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   if (toTop) {
     function syncToTop() {
       var offset = window.pageYOffset || document.documentElement.scrollTop || 0;
+      if (offset <= 320 && toTop.contains(document.activeElement)) {
+        return;
+      }
       toTop.classList.toggle('is-visible', offset > 320);
     }
 
     toTop.addEventListener('click', function () {
       window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
-      if (brand) {
-        brand.focus({ preventScroll: true });
+      if (content) {
+        content.focus({ preventScroll: true });
       }
     });
 

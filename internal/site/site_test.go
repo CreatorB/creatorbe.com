@@ -420,12 +420,40 @@ func TestFooterAndFabStylesAreShipped(t *testing.T) {
 		}
 	}
 
+	fabStart := strings.Index(css, ".fab {")
+	if fabStart < 0 {
+		t.Fatal("stylesheet has no .fab rule")
+	}
+	fabEnd := strings.Index(css[fabStart:], "}")
+	fab := css[fabStart : fabStart+fabEnd]
+	for _, needle := range []string{"position: fixed", "width: 48px", "height: 48px", "visibility: hidden", "border-radius: 50%"} {
+		if !strings.Contains(fab, needle) {
+			t.Errorf(".fab rule is missing %q", needle)
+		}
+	}
+
 	script := httptest.NewRecorder()
 	handler.ServeHTTP(script, httptest.NewRequest(http.MethodGet, "/static/app.js", nil))
 	js := script.Body.String()
-	for _, needle := range []string{"to-top", "is-visible"} {
+	for _, needle := range []string{"to-top", "is-visible", "offset > 320", "preventScroll", "reduceMotion"} {
 		if !strings.Contains(js, needle) {
 			t.Errorf("app.js is missing %q", needle)
+		}
+	}
+}
+
+func TestBackToTopMovesFocusToContent(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
+	body := recorder.Body.String()
+
+	required := []string{
+		`<main id="content" tabindex="-1">`,
+		`role="img" aria-label="love"`,
+	}
+	for _, needle := range required {
+		if !strings.Contains(body, needle) {
+			t.Errorf("page is missing %q", needle)
 		}
 	}
 }
