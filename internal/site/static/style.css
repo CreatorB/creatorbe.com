@@ -641,6 +641,31 @@ main:focus {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .roles > .card[data-role="IT Generalist"] {
+    grid-column: 1;
+    grid-row: 2 / span 2;
+  }
+
+  .roles > .card[data-role="Mobile Developer"] {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .roles > .card[data-role="DevOps"] {
+    grid-column: 2;
+    grid-row: 3;
+  }
+
+  .roles > .card[data-role="AI Orchestrator"] {
+    grid-column: 1;
+    grid-row: 4;
+  }
+
+  .roles > .card[data-role="AI Engineer"] {
+    grid-column: 2;
+    grid-row: 4;
+  }
+
   .links {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

@@ -457,3 +457,38 @@ func TestBackToTopMovesFocusToContent(t *testing.T) {
 		}
 	}
 }
+
+func TestRolesDesktopPlacement(t *testing.T) {
+	handler := newTestServer()
+
+	page := httptest.NewRecorder()
+	handler.ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/", nil))
+	body := page.Body.String()
+	for _, needle := range []string{
+		`data-role="IT Generalist"`,
+		`data-role="Mobile Developer"`,
+		`data-role="DevOps"`,
+		`data-role="AI Orchestrator"`,
+		`data-role="AI Engineer"`,
+	} {
+		if !strings.Contains(body, needle) {
+			t.Errorf("page is missing %q", needle)
+		}
+	}
+
+	style := httptest.NewRecorder()
+	handler.ServeHTTP(style, httptest.NewRequest(http.MethodGet, "/static/style.css", nil))
+	css := style.Body.String()
+	for _, needle := range []string{
+		`.roles > .card[data-role="IT Generalist"]`,
+		`.roles > .card[data-role="Mobile Developer"]`,
+		`.roles > .card[data-role="DevOps"]`,
+		`.roles > .card[data-role="AI Orchestrator"]`,
+		`.roles > .card[data-role="AI Engineer"]`,
+		"grid-row: 2 / span 2",
+	} {
+		if !strings.Contains(css, needle) {
+			t.Errorf("stylesheet is missing %q", needle)
+		}
+	}
+}

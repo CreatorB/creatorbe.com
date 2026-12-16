@@ -106,7 +106,7 @@
       <h2><span class="hash">#</span> My latest (not last) mission</h2>
       <div class="roles">
         {{range .Roles}}
-        <article class="card">
+        <article class="card" data-role="{{.Title}}">
           <h3>{{.Title}} <span class="at">@</span> {{if .OrgURL}}<a href="{{.OrgURL}}" target="_blank" rel="noopener noreferrer">{{.Org}}</a>{{else}}<span class="hidden-info">{{.Org}}</span>{{end}}</h3>
           <ul class="projects">
             {{range .Projects}}
