@@ -1,47 +1,49 @@
-# Runbook: isi halaman dan SEO creatorbe.com
+# Runbook: page content and SEO for creatorbe.com
 
-Semua isi halaman ada di `internal/site/content.go`. Template ada di
-`internal/site/templates/index.html`, gaya halaman di `internal/site/static/style.css`.
+All page content lives in `internal/site/content.go`. The template is
+`internal/site/templates/index.html` and the stylesheet is
+`internal/site/static/style.css`.
 
-## Bagian yang perlu diubah saat profil berubah
+## What to edit when the profile changes
 
-| Isi | Sumber |
+| Content | Source |
 |---|---|
-| Nama, peran, lokasi, deskripsi meta | `profile` di `internal/site/content.go` |
-| Avatar | `profile.Avatar` (alamat avatar GitHub) |
-| Statistik | `profile.Stats` |
-| Proyek | `projects` |
-| Perkakas | `tools` |
-| Tulisan blog | `blogPosts` |
+| Name, role, location, meta description | `profile` in `internal/site/content.go` |
+| Intro paragraphs | `profile.Intro` |
+| Jobs and organisations | `roles` |
+| Public projects | `work` |
+| Contact links (CV, LinkedIn, WhatsApp, YouTube) | `links` |
+| Blog posts | `blogPosts` |
+| Closing quote | `quote` |
 
-## Aturan SEO yang dipakai
+## SEO rules in use
 
-1. Satu `h1` per halaman: `{{.Profile.SiteName}}`.
-2. Tag `title` berisi nama dan peran, panjang ideal 50-60 karakter.
-3. Meta description 120-160 karakter, menyebut kata kunci yang dicari orang
-   (nama, peran, kota, jenis pekerjaan).
-4. `link rel=canonical` menunjuk URL utama, bukan URL dengan parameter.
-5. Open Graph (`og:title`, `og:description`, `og:image`, `og:url`, `og:type`,
-   `og:locale`) dan Twitter Card memakai data yang sama dengan meta description.
-6. JSON-LD `Person` berisi nama asli, nama alias, peran, lokasi, dan tautan
-   profil (JSON-LD harus valid JSON; ada tesnya).
-7. `robots.txt` menunjuk `sitemap.xml`, dan `sitemap.xml` selalu memuat URL utama
-   dengan `lastmod` hari ini.
-8. Halaman ringan: satu berkas HTML, satu CSS, tanpa font pihak ketiga, tanpa
-   JavaScript wajib. Gambar avatar dimuat dari GitHub dengan `loading="lazy"`.
+1. One `h1` per page, holding the site name.
+2. The `title` carries the name and the role, 50-60 characters.
+3. The meta description is 120-160 characters and names the searchable terms
+   (name, role, city, kind of work).
+4. `link rel=canonical` points at the production URL without parameters.
+5. Open Graph and Twitter Card reuse the same title, description, and image.
+6. The JSON-LD `Person` block holds the real name, the alias, the role, the city,
+   and the profile links (it must stay valid JSON, there is a test for it).
+7. `robots.txt` points at `sitemap.xml`, and the sitemap always lists the main URL
+   with today's `lastmod`.
+8. The page stays light: one HTML document, one stylesheet, one script, no web
+   fonts, no third-party requests except the avatar image from GitHub.
 
-## Cara mengubah deskripsi meta
+## Changing the meta description
 
-`profile.Description` dipakai untuk meta description, Open Graph, Twitter Card,
-JSON-LD, dan feed RSS, jadi cukup ubah satu tempat. Pilihan lain:
+`profile.Description` feeds the meta description, Open Graph, Twitter Card, the
+JSON-LD block, and the RSS feed, so one field is enough. Alternatives:
 
-1. "Hasan IT - Fullstack Developer & IT Generalist di Bogor. Portofolio, perkakas akses jarak jauh, dan 60+ proyek open source."
-2. "Hasan Basri (Hasan IT): fullstack developer, DevOps, dan pembangun perkakas IT. 60+ repo open source di GitHub, terbuka untuk peluang kerja."
-3. "Hasan IT di Bogor: bikin web, aplikasi Android, dan perkakas Terminal, SSH, serta VNC. Kodenya terbuka di GitHub."
+1. "Hasan Basri (creatorbe) is a software engineer and author. Fullstack developer, IT generalist and DevOps engineer building web, mobile and infrastructure systems."
+2. "Hasan Basri, software engineer and fullstack developer based in Bogor, Indonesia. Web, mobile, Go, Rust, and infrastructure work, open to remote roles."
+3. "Hasan IT, the personal site of Hasan Basri: fullstack and Go development, Rust and C experiments, IT infrastructure, and notes from the terminal."
 
-Setelah mengubah, jalankan `go test ./...` (tes SEO memeriksa isi meta) lalu deploy.
+After editing, run `go test ./...` (the SEO test checks the meta content) and
+redeploy.
 
-## Checklist sebelum publish
+## Checklist before publishing
 
 ```bash
 go test ./...
@@ -49,11 +51,12 @@ go vet ./...
 bash scripts/build.sh
 ```
 
-Lalu cek manual:
+Then check by hand:
 
-- [ ] Satu `h1`, urutan heading masuk akal (h1 lalu h2 lalu h3).
-- [ ] Meta description 120-160 karakter.
-- [ ] Canonical dan `og:url` menunjuk domain produksi.
-- [ ] Tautan proyek dan blog tidak 404.
-- [ ] Tampilan 360 px tanpa scroll horizontal.
-- [ ] `robots.txt` dan `sitemap.xml` bisa diakses.
+- [ ] One `h1`, sensible heading order (h1, then h2, then h3).
+- [ ] Meta description between 120 and 160 characters.
+- [ ] Canonical and `og:url` point at the production domain.
+- [ ] Every project and blog link resolves.
+- [ ] The layout fits 360 px with no horizontal scroll.
+- [ ] The theme toggle switches between dark and light and survives a reload.
+- [ ] `robots.txt` and `sitemap.xml` are reachable.

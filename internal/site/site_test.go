@@ -15,98 +15,156 @@ func newTestServer() http.Handler {
 	return New("https://creatorbe.com")
 }
 
-func TestIndexPunyaElemenSEO(t *testing.T) {
+func TestIndexHasSeoElements(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
 	newTestServer().ServeHTTP(recorder, request)
 
 	if recorder.Code != http.StatusOK {
-		t.Fatalf("status halaman = %d,-harus 200", recorder.Code)
+		t.Fatalf("status page = %d, want 200", recorder.Code)
 	}
 	body := recorder.Body.String()
 
-	wajib := []string{
-		`<html lang="id">`,
-		`<title>Hasan IT - Fullstack Developer &amp; IT Generalist</title>`,
-		`<meta name="description" content="Hasan IT - Fullstack Developer &amp; IT Generalist di Bogor.`,
+	required := []string{
+		`<html lang="en"`,
+		`<title>Hasan IT - Software Engineer, Fullstack Developer and IT Generalist</title>`,
+		`<meta name="description" content="Hasan Basri (creatorbe) is a software engineer and author.`,
 		`<link rel="canonical" href="https://creatorbe.com/">`,
 		`<meta property="og:title"`,
 		`<meta property="og:description"`,
 		`<meta property="og:image"`,
 		`<meta name="twitter:card"`,
 		`application/ld+json`,
-		`<h1>Hasan IT</h1>`,
+		`<h1 class="name">Hasan IT</h1>`,
 		`https://github.com/CreatorB`,
 	}
-	for _, needle := range wajib {
+	for _, needle := range required {
 		if !strings.Contains(body, needle) {
-			t.Errorf("halaman tidak memuat %q", needle)
+			t.Errorf("page is missing %q", needle)
 		}
 	}
 }
 
-func TestJSONLDBisaDibaca(t *testing.T) {
+func TestJsonLdParses(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
 	newTestServer().ServeHTTP(recorder, request)
 
 	body := recorder.Body.String()
-	mulai := strings.Index(body, "application/ld+json")
-	if mulai < 0 {
-		t.Fatal("blok JSON-LD tidak ada")
+	start := strings.Index(body, "application/ld+json")
+	if start < 0 {
+		t.Fatal("JSON-LD block missing")
 	}
-	mulai = strings.Index(body[mulai:], ">") + mulai + 1
-	selesai := strings.Index(body[mulai:], "</script>")
-	if selesai < 0 {
-		t.Fatal("blok JSON-LD tidak ditutup")
+	start = strings.Index(body[start:], ">") + start + 1
+	end := strings.Index(body[start:], "</script>")
+	if end < 0 {
+		t.Fatal("JSON-LD block not closed")
 	}
 	var parsed map[string]any
-	if err := json.Unmarshal([]byte(body[mulai:mulai+selesai]), &parsed); err != nil {
-		t.Fatalf("JSON-LD tidak valid: %v", err)
+	if err := json.Unmarshal([]byte(body[start:start+end]), &parsed); err != nil {
+		t.Fatalf("JSON-LD is not valid: %v", err)
 	}
 	if parsed["@type"] != "Person" {
-		t.Errorf("@type = %v, harus Person", parsed["@type"])
+		t.Errorf("@type = %v, want Person", parsed["@type"])
 	}
 	if parsed["name"] != "Hasan Basri" {
-		t.Errorf("name = %v, harus Hasan Basri", parsed["name"])
+		t.Errorf("name = %v, want Hasan Basri", parsed["name"])
 	}
 }
 
-func TestHanyaSatuH1(t *testing.T) {
+func TestSingleH1(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
 	newTestServer().ServeHTTP(recorder, request)
 
 	body := recorder.Body.String()
-	if jumlah := strings.Count(body, "<h1"); jumlah != 1 {
-		t.Errorf("jumlah h1 = %d, harus 1", jumlah)
+	if count := strings.Count(body, "<h1"); count != 1 {
+		t.Errorf("h1 count = %d, want 1", count)
 	}
 }
 
-func TestRobotsDanSitemap(t *testing.T) {
+func TestBannerHasMonogramAndThemeToggle(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	newTestServer().ServeHTTP(recorder, request)
+
+	body := recorder.Body.String()
+	required := []string{
+		`<span class="mark mark-c"`,
+		`<span class="mark mark-r"`,
+		`id="theme-toggle"`,
+		`<canvas id="neural"`,
+		`/static/app.js`,
+		`data-theme="dark"`,
+	}
+	for _, needle := range required {
+		if !strings.Contains(body, needle) {
+			t.Errorf("page is missing %q", needle)
+		}
+	}
+}
+
+func TestNoRepositoryCounters(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	newTestServer().ServeHTTP(recorder, request)
+
+	body := recorder.Body.String()
+	forbidden := []string{"repo publik", "pengikut", "gist", "followers", "stargazers", "pinned"}
+	for _, needle := range forbidden {
+		if strings.Contains(body, needle) {
+			t.Errorf("page still contains counter %q", needle)
+		}
+	}
+}
+
+func TestRolesAndConnectLinks(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	newTestServer().ServeHTTP(recorder, request)
+
+	body := recorder.Body.String()
+	required := []string{
+		"Solve8",
+		"HydSoft",
+		"Wolftagon",
+		"Omnisains",
+		"Indoplatform",
+		"linkedin.com/in/creatorbe",
+		"wa.me/6289619060672",
+		"youtube.com/@HasanBasriCreatorbe",
+	}
+	for _, needle := range required {
+		if !strings.Contains(body, needle) {
+			t.Errorf("page is missing %q", needle)
+		}
+	}
+}
+
+func TestRobotsAndSitemap(t *testing.T) {
 	handler := newTestServer()
 
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/robots.txt", nil))
 	robots := recorder.Body.String()
 	if !strings.Contains(robots, "Sitemap: https://creatorbe.com/sitemap.xml") {
-		t.Errorf("robots.txt tidak menyebut sitemap: %s", robots)
+		t.Errorf("robots.txt has no sitemap entry: %s", robots)
 	}
 
 	recorder = httptest.NewRecorder()
 	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/sitemap.xml", nil))
 	if recorder.Code != http.StatusOK {
-		t.Fatalf("status sitemap = %d, harus 200", recorder.Code)
+		t.Fatalf("sitemap status = %d, want 200", recorder.Code)
 	}
 	var parsed urlSet
 	if err := xml.Unmarshal(recorder.Body.Bytes(), &parsed); err != nil {
-		t.Fatalf("sitemap tidak valid XML: %v", err)
+		t.Fatalf("sitemap is not valid XML: %v", err)
 	}
 	if len(parsed.Urls) == 0 {
-		t.Fatal("sitemap tidak punya url")
+		t.Fatal("sitemap has no url")
 	}
 	if parsed.Urls[0].Loc != "https://creatorbe.com/" {
-		t.Errorf("url sitemap = %q, harus https://creatorbe.com/", parsed.Urls[0].Loc)
+		t.Errorf("sitemap url = %q, want https://creatorbe.com/", parsed.Urls[0].Loc)
 	}
 }
 
@@ -114,95 +172,95 @@ func TestHealthz(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/healthz", nil))
 	if recorder.Code != http.StatusOK {
-		t.Fatalf("status healthz = %d, harus 200", recorder.Code)
+		t.Fatalf("healthz status = %d, want 200", recorder.Code)
 	}
 	var parsed map[string]string
 	if err := json.Unmarshal(recorder.Body.Bytes(), &parsed); err != nil {
-		t.Fatalf("healthz tidak valid JSON: %v", err)
+		t.Fatalf("healthz is not valid JSON: %v", err)
 	}
 	if parsed["status"] != "ok" {
-		t.Errorf("status = %q, harus ok", parsed["status"])
+		t.Errorf("status = %q, want ok", parsed["status"])
 	}
 }
 
-func TestHeaderKeamanan(t *testing.T) {
+func TestSecurityHeaders(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
 	header := recorder.Header()
-	wajib := []string{"X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy", "Permissions-Policy"}
-	for _, name := range wajib {
+	required := []string{"X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy", "Permissions-Policy"}
+	for _, name := range required {
 		if header.Get(name) == "" {
-			t.Errorf("header %s tidak ada", name)
+			t.Errorf("header %s missing", name)
 		}
 	}
 }
 
-func TestGzipDitekanDanBisaDibuka(t *testing.T) {
+func TestGzipIsCompressedAndReadable(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
 	request.Header.Set("Accept-Encoding", "gzip")
 	newTestServer().ServeHTTP(recorder, request)
 
 	if recorder.Header().Get("Content-Encoding") != "gzip" {
-		t.Fatal("header Content-Encoding gzip tidak ada")
+		t.Fatal("Content-Encoding gzip header missing")
 	}
 	reader, err := gzip.NewReader(recorder.Body)
 	if err != nil {
-		t.Fatalf("gzip tidak bisa dibuka: %v", err)
+		t.Fatalf("gzip cannot be opened: %v", err)
 	}
 	defer reader.Close()
 	body, err := io.ReadAll(reader)
 	if err != nil {
-		t.Fatalf("isi gzip gagal dibaca: %v", err)
+		t.Fatalf("gzip body read failed: %v", err)
 	}
-	if !strings.Contains(string(body), "<h1>Hasan IT</h1>") {
-		t.Error("isi gzip tidak memuat judul halaman")
+	if !strings.Contains(string(body), `<h1 class="name">Hasan IT</h1>`) {
+		t.Error("gzip body has no page title")
 	}
 }
 
-func TestTanpaGzipIsiMentah(t *testing.T) {
+func TestPlainBodyWithoutGzip(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
 	request.Header.Set("Accept-Encoding", "identity")
 	newTestServer().ServeHTTP(recorder, request)
 	if recorder.Header().Get("Content-Encoding") != "" {
-		t.Error("tanpa Accept-Encoding gzip, body tidak boleh dikompres")
+		t.Error("body must not be compressed without gzip accept header")
 	}
-	if !strings.Contains(recorder.Body.String(), "<h1>Hasan IT</h1>") {
-		t.Error("isi mentah tidak memuat judul halaman")
+	if !strings.Contains(recorder.Body.String(), `<h1 class="name">Hasan IT</h1>`) {
+		t.Error("plain body has no page title")
 	}
 }
 
-func TestHalamanTidakAdaBalik404(t *testing.T) {
+func TestMissingPageReturns404(t *testing.T) {
 	recorder := httptest.NewRecorder()
-	newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/tidak-ada", nil))
+	newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/not-here", nil))
 	if recorder.Code != http.StatusNotFound {
-		t.Errorf("status halaman tak ada = %d, harus 404", recorder.Code)
+		t.Errorf("status for missing page = %d, want 404", recorder.Code)
 	}
 }
 
-func TestStatisTersedia(t *testing.T) {
-	recorder := httptest.NewRecorder()
-	newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/static/style.css", nil))
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("status style.css = %d, harus 200", recorder.Code)
-	}
-	if !strings.Contains(recorder.Body.String(), "--accent") {
-		t.Error("isi style.css tidak sesuai")
+func TestStaticFilesAreServed(t *testing.T) {
+	handler := newTestServer()
+	for _, path := range []string{"/static/style.css", "/static/app.js", "/static/favicon.svg"} {
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
+		if recorder.Code != http.StatusOK {
+			t.Errorf("status %s = %d, want 200", path, recorder.Code)
+		}
 	}
 }
 
-func TestFeedRSS(t *testing.T) {
+func TestFeedRss(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/feed.xml", nil))
 	if recorder.Code != http.StatusOK {
-		t.Fatalf("status feed = %d, harus 200", recorder.Code)
+		t.Fatalf("feed status = %d, want 200", recorder.Code)
 	}
 	body := recorder.Body.String()
 	if !strings.Contains(body, "<rss version=\"2.0\">") {
-		t.Error("feed bukan RSS 2.0")
+		t.Error("feed is not RSS 2.0")
 	}
 	if !strings.Contains(body, "creatorbe.github.io") {
-		t.Error("feed tidak memuat tautan blog")
+		t.Error("feed has no blog link")
 	}
 }

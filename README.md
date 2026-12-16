@@ -1,64 +1,72 @@
 # creatorbe.com
 
-Situs landing page pribadi Hasan IT (Hasan Basri / CreatorB): server Go tanpa
-dependensi luar, template HTML/CSS di-embed ke dalam binary, dan SEO dasar yang
-lengkap (canonical, Open Graph, Twitter Card, JSON-LD, sitemap, robots, feed RSS).
+Personal landing page and site for Hasan IT (Hasan Basri, `creatorbe`). A single Go
+binary serves the whole page: templates, CSS, and JavaScript are embedded, there is
+no third-party runtime dependency, and no database is involved.
 
-Halaman ini disajikan oleh satu proses:
-
-| Rute | Isi |
+| Route | Content |
 |---|---|
-| `/` | Landing page (profil, proyek, perkakas, blog) |
-| `/robots.txt` | Petunjuk perayapan + tautan sitemap |
-| `/sitemap.xml` | Peta situs XML |
-| `/feed.xml` | Feed RSS tulisan blog |
-| `/healthz` | Pemeriksaan kesehatan (JSON) |
-| `/static/*` | CSS, favicon (di-embed) |
+| `/` | Landing page (about, roles, selected work, writing, contact) |
+| `/robots.txt` | Crawler hints plus the sitemap link |
+| `/sitemap.xml` | XML sitemap |
+| `/feed.xml` | RSS feed of the blog posts |
+| `/healthz` | Health check (JSON) |
+| `/static/*` | CSS, JavaScript, favicon (embedded) |
 
-## Isi repo
+## Features
 
-| Path | Isi |
+- Hacker-style terminal look with a dark default theme and a light theme toggle.
+- Animated neural-network background on a canvas, disabled for visitors who ask for
+  reduced motion.
+- Banner monogram built from plain letters (no third-party logos).
+- SEO basics: unique title, meta description, canonical link, Open Graph, Twitter
+  Card, JSON-LD `Person`, sitemap, robots, RSS feed.
+- Lightweight: one HTML document, one stylesheet, one script, no web fonts.
+
+## Repository layout
+
+| Path | Content |
 |---|---|
-| `cmd/server/main.go` | Titik masuk: flag `-addr` dan `-base-url`, shut down rapi. |
-| `internal/site/site.go` | Router, handler, gzip, header keamanan, sitemap, feed. |
-| `internal/site/content.go` | Data profil, proyek, perkakas, dan tulisan blog. |
-| `internal/site/templates/` | Template HTML (satu halaman). |
-| `internal/site/static/` | CSS dan favicon. |
-| `internal/site/site_test.go` | Tes handler, SEO, gzip, header keamanan. |
-| `scripts/build.sh` | Build binary lokal dan Linux amd64. |
-| `scripts/deploy.sh` | Rencana deploy ke hosting + verifikasi, ada `--dry-run`. |
-| `docs/runbooks/deploy.md` | Deploy manual ke hosting cPanel. |
-| `docs/runbooks/seo.md` | Cara mengubah isi halaman dan menjaga SEO. |
+| `cmd/server/main.go` | Entry point: `-addr` and `-base-url` flags, graceful shutdown. |
+| `internal/site/site.go` | Router, handlers, gzip, security headers, sitemap, feed. |
+| `internal/site/content.go` | Profile, roles, selected work, contact links, quote. |
+| `internal/site/templates/index.html` | Page template with meta tags and JSON-LD. |
+| `internal/site/static/` | Stylesheet, script, favicon. |
+| `internal/site/site_test.go` | Handler, SEO, gzip, header, and asset tests. |
+| `scripts/build.sh` | Builds the local and the Linux amd64 binaries. |
+| `scripts/deploy.sh` | Deployment plan plus verification commands, supports `--dry-run`. |
+| `docs/runbooks/deploy.md` | Manual deployment to the cPanel hosting. |
+| `docs/runbooks/seo.md` | How to edit the page content and keep the SEO intact. |
 
-## Perintah
+## Commands
 
 ```bash
-# uji tanpa mengubah apa pun:
+# checks that change nothing:
 go test ./...
 go vet ./...
 
-# jalankan lokal:
+# run locally:
 go run ./cmd/server -addr 127.0.0.1:8899 -base-url https://creatorbe.com
 
 # build:
 bash scripts/build.sh
 
-# rencana deploy (tidak menyentuh sistem):
+# deployment plan:
 bash scripts/deploy.sh --dry-run
 ```
 
-## Deploy
+## Deployment
 
-Binary Linux statis (tanpa libc) dipakai karena hosting cPanel tidak punya toolchain
-Go. Cara pasang ada di `docs/runbooks/deploy.md`; ringkas:
+The shared hosting runs no Go toolchain, so the binary is cross-compiled on a PC and
+uploaded. Full procedure in `docs/runbooks/deploy.md`; the short version:
 
 1. Build: `GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags "-s -w"`.
-2. Unggah binary ke hosting, jalankan di `127.0.0.1:8899`.
-3. Arahkan domain lewat `.htaccess` dengan `RewriteRule ... [P,L]`, kecuali
-   `terminal.php`, `dav.php`, dan berkas lain milik tool h4ck.
+2. Upload the binary to the hosting and run it on `127.0.0.1:8899`.
+3. Point the domain at it with an `.htaccess` rewrite rule, excluding `terminal.php`,
+   `dav.php`, and the other h4ck tool files that must stay on PHP.
 
-## Batasan
+## Known limits
 
-- Halaman statis, tanpa database dan tanpa form.
-- Binary harus dijalankan ulang setelah hosting restart (shared hosting tidak punya
-  service manager untuk binary sendiri).
+- Static content only: no database, no forms, no comments.
+- The binary has to be restarted after a hosting restart, because shared hosting has
+  no service manager for user binaries.

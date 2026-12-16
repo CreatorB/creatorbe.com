@@ -4,29 +4,29 @@ set -euo pipefail
 folder="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$folder"
 
-kering="tidak"
-tujuan="semua"
+dry="no"
+target="all"
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run)
-      kering="ya"
+      dry="yes"
       shift
       ;;
-    lokal|linux|semua)
-      tujuan="$1"
+    local|linux|all)
+      target="$1"
       shift
       ;;
     *)
-      printf 'argumen tidak dikenal: %s\n' "$1" >&2
+      printf 'unknown argument: %s\n' "$1" >&2
       exit 2
       ;;
   esac
 done
 
-jalankan() {
-  if [ "$kering" = "ya" ]; then
-    printf 'akan dijalankan: %s\n' "$*"
+run() {
+  if [ "$dry" = "yes" ]; then
+    printf 'will run: %s\n' "$*"
   else
     printf '> %s\n' "$*"
     eval "$@"
@@ -34,22 +34,22 @@ jalankan() {
 }
 
 build() {
-  nama="$1"
-  lingkungan="$2"
+  name="$1"
+  envs="$2"
   mkdir -p "$folder/dist"
-  if [ -n "$lingkungan" ]; then
-    jalankan "$lingkungan CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' -o dist/$nama ./cmd/server"
+  if [ -n "$envs" ]; then
+    run "$envs CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' -o dist/$name ./cmd/server"
   else
-    jalankan "CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' -o dist/$nama ./cmd/server"
+    run "CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' -o dist/$name ./cmd/server"
   fi
 }
 
-if [ "$tujuan" = "semua" ] || [ "$tujuan" = "lokal" ]; then
+if [ "$target" = "all" ] || [ "$target" = "local" ]; then
   build "creatorbe.com" ""
 fi
 
-if [ "$tujuan" = "semua" ] || [ "$tujuan" = "linux" ]; then
+if [ "$target" = "all" ] || [ "$target" = "linux" ]; then
   build "creatorbe.com-linux-amd64" "GOOS=linux GOARCH=amd64"
 fi
 
-printf 'isi dist/: %s\n' "$(ls -1 "$folder/dist" 2>/dev/null | tr '\n' ' ' || true)"
+printf 'dist contents: %s\n' "$(ls -1 "$folder/dist" 2>/dev/null | tr '\n' ' ' || true)"
