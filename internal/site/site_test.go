@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -335,5 +336,21 @@ func TestWhoamiLinksBlogInNewTabAndShowsJobTitle(t *testing.T) {
 	}
 	if strings.Contains(body, "Software Engineer and Author") {
 		t.Error("old job title is still on the page")
+	}
+}
+
+func TestExternalLinksOpenInNewTab(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
+	body := recorder.Body.String()
+
+	anchors := regexp.MustCompile(`<a [^>]*href="https?://[^"]*"[^>]*>`).FindAllString(body, -1)
+	if len(anchors) < 20 {
+		t.Fatalf("found only %d external links", len(anchors))
+	}
+	for _, anchor := range anchors {
+		if !strings.Contains(anchor, `target="_blank"`) || !strings.Contains(anchor, "noopener") || !strings.Contains(anchor, "noreferrer") {
+			t.Errorf("external link does not open safely in a new tab: %s", anchor)
+		}
 	}
 }

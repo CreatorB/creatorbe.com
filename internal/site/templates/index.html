@@ -96,7 +96,7 @@
       </div>
       <div class="cta">
         <a class="btn btn-primary" href="#connect">Let's connect</a>
-        <a class="btn" href="{{.Profile.GitHubURL}}" rel="me noopener">GitHub</a>
+        <a class="btn" href="{{.Profile.GitHubURL}}" target="_blank" rel="me noopener noreferrer">GitHub</a>
       </div>
     </div>
   </section>
@@ -107,10 +107,10 @@
       <div class="roles">
         {{range .Roles}}
         <article class="card">
-          <h3>{{.Title}} <span class="at">@</span> {{if .OrgURL}}<a href="{{.OrgURL}}" rel="noopener">{{.Org}}</a>{{else}}<span class="hidden-info">{{.Org}}</span>{{end}}</h3>
+          <h3>{{.Title}} <span class="at">@</span> {{if .OrgURL}}<a href="{{.OrgURL}}" target="_blank" rel="noopener noreferrer">{{.Org}}</a>{{else}}<span class="hidden-info">{{.Org}}</span>{{end}}</h3>
           <ul class="projects">
             {{range .Projects}}
-            <li>{{if .URL}}<a href="{{.URL}}" rel="noopener">{{.Name}}</a>{{else}}<span>{{.Name}}</span>{{end}}{{if .Stack}}<small>{{.Stack}}</small>{{end}}</li>
+            <li>{{if .URL}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Name}}</a>{{else}}<span>{{.Name}}</span>{{end}}{{if .Stack}}<small>{{.Stack}}</small>{{end}}</li>
             {{end}}
           </ul>
         </article>
@@ -123,7 +123,7 @@
   <section id="exposed" class="section">
     <div class="wrap">
       <h2><span class="hash">#</span> Exposed projects</h2>
-      <a class="showcase" href="{{.Profile.YouTubeURL}}" rel="noopener">
+      <a class="showcase" href="{{.Profile.YouTubeURL}}" target="_blank" rel="noopener noreferrer">
         <img src="{{.Profile.ShowcaseImage}}" alt="Device and CCTV streaming setup, watch on YouTube" width="500" height="281" loading="lazy" decoding="async">
         <span class="showcase-label">Watch on YouTube</span>
       </a>
@@ -135,7 +135,7 @@
       <h2><span class="hash">#</span> Let's connect</h2>
       <div class="links">
         {{range .Links}}
-        <a class="link" href="{{.URL}}" rel="noopener">
+        <a class="link" href="{{.URL}}" target="_blank" rel="noopener noreferrer">
           <span class="link-label">{{.Label}}</span>
           <span class="link-note">{{.Note}}</span>
         </a>
