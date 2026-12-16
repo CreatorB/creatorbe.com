@@ -24,6 +24,7 @@ type Profile struct {
 
 type Role struct {
 	Title    string
+	Key      string
 	Org      string
 	OrgURL   string
 	Projects []Project
@@ -86,6 +87,7 @@ var profile = Profile{
 var roles = []Role{
 	{
 		Title:  "Fullstack Developer",
+		Key:    "fullstack-developer",
 		Org:    "Solve8",
 		OrgURL: "https://solve8.co.id/",
 		Projects: []Project{
@@ -95,6 +97,7 @@ var roles = []Role{
 	},
 	{
 		Title:  "Programmer",
+		Key:    "programmer",
 		Org:    "HydSoft",
 		OrgURL: "https://hydsoft.id/",
 		Projects: []Project{
@@ -103,6 +106,7 @@ var roles = []Role{
 	},
 	{
 		Title:  "IT Generalist",
+		Key:    "it-generalist",
 		Org:    "Ma'had al-Imam asy-Syathiby",
 		OrgURL: "https://syathiby.id",
 		Projects: []Project{
@@ -118,6 +122,7 @@ var roles = []Role{
 	},
 	{
 		Title:  "Mobile Developer",
+		Key:    "mobile-developer",
 		Org:    "Wolftagon",
 		OrgURL: "https://wolftagon.com",
 		Projects: []Project{
@@ -127,6 +132,7 @@ var roles = []Role{
 	},
 	{
 		Title:  "DevOps",
+		Key:    "devops",
 		Org:    "Yayasan Omnisains Indonesia",
 		OrgURL: "https://omnisains.id",
 		Projects: []Project{
@@ -135,6 +141,7 @@ var roles = []Role{
 	},
 	{
 		Title:  "AI Orchestrator",
+		Key:    "ai-orchestrator",
 		Org:    "Indoplatform",
 		OrgURL: "https://indoplatform.id",
 		Projects: []Project{
@@ -144,6 +151,7 @@ var roles = []Role{
 	},
 	{
 		Title: "AI Engineer",
+		Key:   "ai-engineer",
 		Org:   "Hidden information",
 		Projects: []Project{
 			{Name: "Fuzzy Search and Chat Bot", URL: "https://github.com/CreatorB/drupal-ai", Stack: "Drupal, AI models"},

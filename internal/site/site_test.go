@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -464,31 +466,96 @@ func TestRolesDesktopPlacement(t *testing.T) {
 	page := httptest.NewRecorder()
 	handler.ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/", nil))
 	body := page.Body.String()
-	for _, needle := range []string{
-		`data-role="IT Generalist"`,
-		`data-role="Mobile Developer"`,
-		`data-role="DevOps"`,
-		`data-role="AI Orchestrator"`,
-		`data-role="AI Engineer"`,
-	} {
-		if !strings.Contains(body, needle) {
-			t.Errorf("page is missing %q", needle)
+
+	keys := []string{
+		"fullstack-developer",
+		"programmer",
+		"it-generalist",
+		"mobile-developer",
+		"devops",
+		"ai-orchestrator",
+		"ai-engineer",
+	}
+
+	rendered := regexp.MustCompile(`data-role="([a-z0-9-]+)"`).FindAllStringSubmatch(body, -1)
+	if len(rendered) != len(keys) {
+		t.Fatalf("page has %d role cards, want %d", len(rendered), len(keys))
+	}
+	for i, match := range rendered {
+		if match[1] != keys[i] {
+			t.Errorf("card %d has key %q, want %q", i, match[1], keys[i])
 		}
 	}
 
 	style := httptest.NewRecorder()
 	handler.ServeHTTP(style, httptest.NewRequest(http.MethodGet, "/static/style.css", nil))
 	css := style.Body.String()
-	for _, needle := range []string{
-		`.roles > .card[data-role="IT Generalist"]`,
-		`.roles > .card[data-role="Mobile Developer"]`,
-		`.roles > .card[data-role="DevOps"]`,
-		`.roles > .card[data-role="AI Orchestrator"]`,
-		`.roles > .card[data-role="AI Engineer"]`,
-		"grid-row: 2 / span 2",
-	} {
-		if !strings.Contains(css, needle) {
-			t.Errorf("stylesheet is missing %q", needle)
+
+	type spot struct {
+		col  int
+		row  int
+		span int
+	}
+	want := map[string]spot{
+		"fullstack-developer": {col: 1, row: 1, span: 1},
+		"programmer":          {col: 2, row: 1, span: 1},
+		"it-generalist":       {col: 1, row: 2, span: 2},
+		"mobile-developer":    {col: 2, row: 2, span: 1},
+		"devops":              {col: 2, row: 3, span: 1},
+		"ai-orchestrator":     {col: 1, row: 4, span: 1},
+		"ai-engineer":         {col: 2, row: 4, span: 1},
+	}
+
+	placed := map[string]spot{}
+	for _, key := range keys {
+		selector := `.roles > .card[data-role="` + key + `"]`
+		start := strings.Index(css, selector)
+		if start < 0 {
+			t.Fatalf("stylesheet has no rule for %q", key)
+		}
+		block := css[start:]
+		end := strings.Index(block, "}")
+		if end < 0 {
+			t.Fatalf("rule for %q is not closed", key)
+		}
+		block = block[:end]
+		col := regexp.MustCompile(`grid-column:\s*(\d+)`).FindStringSubmatch(block)
+		row := regexp.MustCompile(`grid-row:\s*(\d+)`).FindStringSubmatch(block)
+		span := regexp.MustCompile(`span\s+(\d+)`).FindStringSubmatch(block)
+		if col == nil || row == nil {
+			t.Fatalf("rule for %q has no grid-column or grid-row", key)
+		}
+		spanValue := 1
+		if span != nil {
+			spanValue, _ = strconv.Atoi(span[1])
+		}
+		colValue, _ := strconv.Atoi(col[1])
+		rowValue, _ := strconv.Atoi(row[1])
+		placed[key] = spot{col: colValue, row: rowValue, span: spanValue}
+	}
+
+	for key, expected := range want {
+		got := placed[key]
+		if got != expected {
+			t.Errorf("role %q placed at col %d row %d span %d, want col %d row %d span %d",
+				key, got.col, got.row, got.span, expected.col, expected.row, expected.span)
+		}
+	}
+
+	order := make([]string, 0, len(keys))
+	for key := range placed {
+		order = append(order, key)
+	}
+	sort.Slice(order, func(i, j int) bool {
+		a, b := placed[order[i]], placed[order[j]]
+		if a.row != b.row {
+			return a.row < b.row
+		}
+		return a.col < b.col
+	})
+	for i, key := range order {
+		if key != keys[i] {
+			t.Errorf("visual order differs from reading order at position %d: %q, want %q", i, key, keys[i])
 		}
 	}
 }
