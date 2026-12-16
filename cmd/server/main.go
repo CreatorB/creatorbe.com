@@ -14,8 +14,8 @@ import (
 )
 
 func main() {
-	addr := flag.String("addr", "127.0.0.1:8899", "alamat listen")
-	baseURL := flag.String("base-url", "https://creatorbe.com", "URL dasar untuk canonical, sitemap, dan feed")
+	addr := flag.String("addr", "127.0.0.1:8899", "listen address")
+	baseURL := flag.String("base-url", "https://creatorbe.com", "base URL for canonical links, sitemap, and feed")
 	flag.Parse()
 
 	handler := site.New(*baseURL)
@@ -38,12 +38,12 @@ func main() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := server.Shutdown(ctx); err != nil {
-			log.Printf("gagal shut down rapi: %v", err)
+			log.Printf("graceful shutdown failed: %v", err)
 		}
 		close(stop)
 	}()
 
-	log.Printf("creatorbe.com listen pada %s (base-url %s)", *addr, *baseURL)
+	log.Printf("creatorbe.com listening on %s (base-url %s)", *addr, *baseURL)
 	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)
 	}

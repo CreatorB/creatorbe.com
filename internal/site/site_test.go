@@ -28,7 +28,7 @@ func TestIndexHasSeoElements(t *testing.T) {
 	required := []string{
 		`<html lang="en"`,
 		`<title>Hasan IT</title>`,
-		`<meta name="description" content="Hasan Basri (creatorbe) is a software engineer and author.`,
+		`<meta name="description" content="Hasan Basri (creatorbe) is a software engineer and IT generalist.`,
 		`<link rel="canonical" href="https://creatorbe.com/">`,
 		`<meta property="og:title"`,
 		`<meta property="og:description"`,
@@ -314,5 +314,26 @@ func TestThemeStorageKeyMatches(t *testing.T) {
 	}
 	if !strings.Contains(script.Body.String(), key) {
 		t.Errorf("app.js does not use %s", key)
+	}
+}
+
+func TestWhoamiLinksBlogInNewTabAndShowsJobTitle(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
+	body := recorder.Body.String()
+
+	required := []string{
+		`Software Engineer &amp; IT Generalist, Author at <a href="https://creatorbe.github.io" target="_blank" rel="noopener noreferrer">creatorbe.github.io</a>`,
+	}
+	for _, needle := range required {
+		if !strings.Contains(body, needle) {
+			t.Errorf("page is missing %q", needle)
+		}
+	}
+	if !strings.Contains(body, `"jobTitle": "Software Engineer \u0026 IT Generalist"`) {
+		t.Error("JSON-LD jobTitle is not the new job title")
+	}
+	if strings.Contains(body, "Software Engineer and Author") {
+		t.Error("old job title is still on the page")
 	}
 }

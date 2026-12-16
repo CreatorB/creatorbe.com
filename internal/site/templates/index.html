@@ -87,6 +87,7 @@
         <div class="terminal-bar" aria-hidden="true"><i></i><i></i><i></i><span>~/creatorbe</span></div>
         <div class="terminal-body">
           <p class="cmd"><span class="prompt">$</span> whoami</p>
+          <p class="whoami">Hi, I'm {{.Profile.DisplayName}} a.k.a {{.Profile.Handle}} - {{.Profile.Role}}, Author at <a href="{{.Profile.BlogURL}}" target="_blank" rel="noopener noreferrer">{{.Profile.BlogLabel}}</a>.</p>
           {{range .Profile.Intro}}<p>{{.}}</p>{{end}}
           <p class="cmd"><span class="prompt">$</span> echo $MOTTO</p>
           <p class="tagline" data-text="{{.Profile.Tagline}}">{{.Profile.Tagline}}</p>

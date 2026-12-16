@@ -28,9 +28,6 @@
       try { localStorage.setItem(storageKey, next); } catch (e) { }
       syncToggleLabel();
       colors = readColors();
-      if (reduced) {
-        draw();
-      }
     });
   }
 
@@ -45,8 +42,11 @@
   var height = 0;
   var linkDistance = 140;
   var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var speed = reduced ? 0.45 : 1;
   var colors = readColors();
-  var frame = 0;
+  var pointer = { x: -9999, y: -9999, active: false };
+  var lastTime = 0;
+  var pulseTimer = 0;
 
   function readColors() {
     var styles = getComputedStyle(root);
@@ -63,39 +63,54 @@
     canvas.width = Math.floor(width * ratio);
     canvas.height = Math.floor(height * ratio);
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    linkDistance = width < 720 ? 110 : 150;
+    linkDistance = width < 720 ? 115 : 155;
     seed();
-    if (reduced) {
-      draw();
-    }
   }
 
   function seed() {
-    var count = Math.max(24, Math.min(72, Math.round((width * height) / 22000)));
+    var count = Math.max(28, Math.min(80, Math.round((width * height) / 20000)));
     nodes = [];
     pulses = [];
     for (var i = 0; i < count; i++) {
+      var angle = Math.random() * Math.PI * 2;
+      var velocity = 0.25 + Math.random() * 0.55;
       nodes.push({
         x: Math.random() * width,
         y: Math.random() * height,
-        vx: (Math.random() - 0.5) * 0.35,
-        vy: (Math.random() - 0.5) * 0.35,
-        r: 1.2 + Math.random() * 1.6
+        vx: Math.cos(angle) * velocity,
+        vy: Math.sin(angle) * velocity,
+        r: 1.3 + Math.random() * 1.7,
+        phase: Math.random() * Math.PI * 2
       });
     }
   }
 
-  function move() {
+  function move(step) {
+    var reach = linkDistance * 1.3;
     for (var i = 0; i < nodes.length; i++) {
       var node = nodes[i];
-      node.x += node.vx;
-      node.y += node.vy;
+      if (pointer.active) {
+        var dx = pointer.x - node.x;
+        var dy = pointer.y - node.y;
+        var distance = Math.sqrt(dx * dx + dy * dy);
+        if (distance < reach && distance > 24) {
+          var pull = (1 - distance / reach) * (distance / reach) * 1.2;
+          node.x += (dx / distance) * pull * step;
+          node.y += (dy / distance) * pull * step;
+        }
+      }
+      node.x += node.vx * speed * step;
+      node.y += node.vy * speed * step;
+      node.phase += 0.03 * step;
       if (node.x < 0) { node.x = 0; node.vx = Math.abs(node.vx); }
       if (node.x > width) { node.x = width; node.vx = -Math.abs(node.vx); }
       if (node.y < 0) { node.y = 0; node.vy = Math.abs(node.vy); }
       if (node.y > height) { node.y = height; node.vy = -Math.abs(node.vy); }
     }
-    if (frame % 24 === 0 && pulses.length < 14) {
+
+    pulseTimer += step;
+    if (pulseTimer > 10 && pulses.length < (width < 720 ? 10 : 24)) {
+      pulseTimer = 0;
       var from = Math.floor(Math.random() * nodes.length);
       var to = nearest(from, -1);
       if (to >= 0) {
@@ -103,10 +118,10 @@
       }
     }
     for (var p = pulses.length - 1; p >= 0; p--) {
-      pulses[p].t += 0.02;
+      pulses[p].t += 0.035 * speed * step;
       if (pulses[p].t >= 1) {
         var hop = nearest(pulses[p].to, pulses[p].from);
-        if (hop >= 0 && Math.random() < 0.7) {
+        if (hop >= 0 && Math.random() < 0.8) {
           pulses[p] = { from: pulses[p].to, to: hop, t: 0 };
         } else {
           pulses.splice(p, 1);
@@ -132,6 +147,14 @@
     return best;
   }
 
+  function line(ax, ay, bx, by, alpha) {
+    context.strokeStyle = 'rgba(' + colors.line + ',' + alpha.toFixed(3) + ')';
+    context.beginPath();
+    context.moveTo(ax, ay);
+    context.lineTo(bx, by);
+    context.stroke();
+  }
+
   function draw() {
     context.clearRect(0, 0, width, height);
     context.lineWidth = 1;
@@ -141,40 +164,73 @@
         var dy = nodes[i].y - nodes[j].y;
         var distance = Math.sqrt(dx * dx + dy * dy);
         if (distance < linkDistance) {
-          context.strokeStyle = 'rgba(' + colors.line + ',' + (0.22 * (1 - distance / linkDistance)).toFixed(3) + ')';
-          context.beginPath();
-          context.moveTo(nodes[i].x, nodes[i].y);
-          context.lineTo(nodes[j].x, nodes[j].y);
-          context.stroke();
+          line(nodes[i].x, nodes[i].y, nodes[j].x, nodes[j].y, 0.26 * (1 - distance / linkDistance));
+        }
+      }
+      if (pointer.active) {
+        var px = nodes[i].x - pointer.x;
+        var py = nodes[i].y - pointer.y;
+        var pd = Math.sqrt(px * px + py * py);
+        if (pd < linkDistance * 1.3) {
+          line(nodes[i].x, nodes[i].y, pointer.x, pointer.y, 0.45 * (1 - pd / (linkDistance * 1.3)));
         }
       }
     }
     context.fillStyle = colors.node;
     for (var n = 0; n < nodes.length; n++) {
+      var radius = nodes[n].r * (0.8 + 0.35 * Math.sin(nodes[n].phase));
       context.beginPath();
-      context.arc(nodes[n].x, nodes[n].y, nodes[n].r, 0, Math.PI * 2);
+      context.arc(nodes[n].x, nodes[n].y, radius, 0, Math.PI * 2);
       context.fill();
     }
     context.fillStyle = 'rgba(' + colors.line + ',0.95)';
+    var glow = width >= 720;
+    if (glow) {
+      context.shadowColor = 'rgba(' + colors.line + ',0.9)';
+      context.shadowBlur = 8;
+    }
     for (var p = 0; p < pulses.length; p++) {
       var a = nodes[pulses[p].from];
       var b = nodes[pulses[p].to];
       var x = a.x + (b.x - a.x) * pulses[p].t;
       var y = a.y + (b.y - a.y) * pulses[p].t;
       context.beginPath();
-      context.arc(x, y, 2.2, 0, Math.PI * 2);
+      context.arc(x, y, 2.3, 0, Math.PI * 2);
       context.fill();
+    }
+    if (glow) {
+      context.shadowBlur = 0;
     }
   }
 
-  function loop() {
+  function loop(time) {
+    var step = lastTime ? Math.min((time - lastTime) / 16.667, 3) : 1;
+    lastTime = time;
     if (!document.hidden) {
-      frame++;
-      move();
+      move(step);
       draw();
     }
     window.requestAnimationFrame(loop);
   }
+
+  function trackPointer(event) {
+    pointer.x = event.clientX;
+    pointer.y = event.clientY;
+    pointer.active = true;
+  }
+
+  function releasePointer() {
+    pointer.active = false;
+  }
+
+  window.addEventListener('pointermove', trackPointer, { passive: true });
+  window.addEventListener('pointerdown', trackPointer, { passive: true });
+  window.addEventListener('pointerup', function (event) {
+    if (event.pointerType !== 'mouse') { releasePointer(); }
+  }, { passive: true });
+  window.addEventListener('pointercancel', releasePointer, { passive: true });
+  document.documentElement.addEventListener('mouseleave', releasePointer);
+  window.addEventListener('blur', releasePointer);
 
   var resizeTimer = null;
   window.addEventListener('resize', function () {
@@ -183,7 +239,5 @@
   });
 
   resize();
-  if (!reduced) {
-    window.requestAnimationFrame(loop);
-  }
+  window.requestAnimationFrame(loop);
 })();

@@ -15,6 +15,7 @@ type Profile struct {
 	Avatar        string
 	GitHubURL     string
 	BlogURL       string
+	BlogLabel     string
 	YouTubeURL    string
 	ShowcaseImage string
 	Intro         []string
@@ -61,21 +62,21 @@ type PageData struct {
 var profile = Profile{
 	SiteName:      "CreatoRbe",
 	Title:         "Hasan IT",
-	Description:   "Hasan Basri (creatorbe) is a software engineer and author. Fullstack developer, IT generalist, DevOps and AI orchestrator building web, mobile and infrastructure systems.",
+	Description:   "Hasan Basri (creatorbe) is a software engineer and IT generalist. Fullstack developer, DevOps and AI orchestrator building web, mobile and infrastructure systems, and author at creatorbe.github.io.",
 	RealName:      "Hasan Basri",
 	DisplayName:   "Hasan B",
 	Handle:        "creatorbe",
-	Role:          "Software Engineer and Author",
+	Role:          "Software Engineer & IT Generalist",
 	Location:      "Bogor, Indonesia",
 	Availability:  "Open to remote work and relocation opportunities - Saudi Arabia.",
 	Tagline:       "Others chase progress - I automate the process",
 	Avatar:        "https://avatars.githubusercontent.com/u/6529730?v=4",
 	GitHubURL:     "https://github.com/CreatorB",
 	BlogURL:       "https://creatorbe.github.io",
+	BlogLabel:     "creatorbe.github.io",
 	YouTubeURL:    "https://www.youtube.com/@HasanBasriCreatorbe",
 	ShowcaseImage: "https://raw.githubusercontent.com/CreatorB/creatorb/main/hasan-creatorbe-cctv-obs-streaming.webp",
 	Intro: []string{
-		"Hi, I'm Hasan B a.k.a creatorbe - Software Engineer and Author at creatorbe.github.io.",
 		"I also enjoy typing strings at a steady pace of around 80 WPM, long before AI made it easier, haha... but crafting impactful solutions is still what gives me a dopamine rush.",
 	},
 }
