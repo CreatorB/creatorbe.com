@@ -65,7 +65,7 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "public, max-age=300")
 	if err := s.tmpl.ExecuteTemplate(w, "index.html", data); err != nil {
-		http.Error(w, "gagal merender halaman", http.StatusInternalServerError)
+		http.Error(w, "failed to render the page", http.StatusInternalServerError)
 	}
 }
 
@@ -84,7 +84,7 @@ func (s *Server) sitemap(w http.ResponseWriter, r *http.Request) {
 	}
 	body, err := xml.MarshalIndent(set, "", "  ")
 	if err != nil {
-		http.Error(w, "gagal membuat sitemap", http.StatusInternalServerError)
+		http.Error(w, "failed to build the sitemap", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/xml; charset=utf-8")

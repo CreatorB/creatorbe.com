@@ -6,7 +6,7 @@ no third-party runtime dependency, and no database is involved.
 
 | Route | Content |
 |---|---|
-| `/` | Landing page (about, roles, selected work, writing, contact) |
+| `/` | Landing page (intro, mission, exposed projects, contact) |
 | `/robots.txt` | Crawler hints plus the sitemap link |
 | `/sitemap.xml` | XML sitemap |
 | `/feed.xml` | RSS feed of the blog posts |
@@ -18,7 +18,10 @@ no third-party runtime dependency, and no database is involved.
 - Hacker-style terminal look with a dark default theme and a light theme toggle.
 - Animated neural-network background on a canvas, disabled for visitors who ask for
   reduced motion.
-- Banner monogram built from plain letters (no third-party logos).
+- "CreatoRbe" wordmark: the C is the C programming logo, the R is the Rust logo. The
+  browser tab title stays "Hasan IT"; the favicon is the C logo.
+- Content mirrors the `CreatorB/creatorb` profile README, without repository, gist, or
+  follower counters.
 - SEO basics: unique title, meta description, canonical link, Open Graph, Twitter
   Card, JSON-LD `Person`, sitemap, robots, RSS feed.
 - Lightweight: one HTML document, one stylesheet, one script, no web fonts.
@@ -29,8 +32,9 @@ no third-party runtime dependency, and no database is involved.
 |---|---|
 | `cmd/server/main.go` | Entry point: `-addr` and `-base-url` flags, graceful shutdown. |
 | `internal/site/site.go` | Router, handlers, gzip, security headers, sitemap, feed. |
-| `internal/site/content.go` | Profile, roles, selected work, contact links, quote. |
+| `internal/site/content.go` | Profile, roles with projects, contact links, hadith. |
 | `internal/site/templates/index.html` | Page template with meta tags and JSON-LD. |
+| `internal/site/templates/logos.html` | Inline C and Rust logo SVGs plus the CreatoRbe wordmark. |
 | `internal/site/static/` | Stylesheet, script, favicon. |
 | `internal/site/site_test.go` | Handler, SEO, gzip, header, and asset tests. |
 | `scripts/build.sh` | Builds the local and the Linux amd64 binaries. |
@@ -70,3 +74,9 @@ uploaded. Full procedure in `docs/runbooks/deploy.md`; the short version:
 - Static content only: no database, no forms, no comments.
 - The binary has to be restarted after a hosting restart, because shared hosting has
   no service manager for user binaries.
+
+## Credits
+
+- C programming logo: Wikimedia Commons `C_Programming_Language.svg`, public domain.
+- Rust logo: Rust Foundation, licensed CC BY 4.0. Used to reference the Rust language;
+  this site is not affiliated with or endorsed by the Rust Foundation.

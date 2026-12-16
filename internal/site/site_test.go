@@ -27,7 +27,7 @@ func TestIndexHasSeoElements(t *testing.T) {
 
 	required := []string{
 		`<html lang="en"`,
-		`<title>Hasan IT - Software Engineer, Fullstack Developer and IT Generalist</title>`,
+		`<title>Hasan IT</title>`,
 		`<meta name="description" content="Hasan Basri (creatorbe) is a software engineer and author.`,
 		`<link rel="canonical" href="https://creatorbe.com/">`,
 		`<meta property="og:title"`,
@@ -35,7 +35,8 @@ func TestIndexHasSeoElements(t *testing.T) {
 		`<meta property="og:image"`,
 		`<meta name="twitter:card"`,
 		`application/ld+json`,
-		`<h1 class="name">Hasan IT</h1>`,
+		`<h1 class="name" aria-label="CreatoRbe">`,
+		`Hasan B`,
 		`https://github.com/CreatorB`,
 	}
 	for _, needle := range required {
@@ -83,15 +84,17 @@ func TestSingleH1(t *testing.T) {
 	}
 }
 
-func TestBannerHasMonogramAndThemeToggle(t *testing.T) {
+func TestBannerHasLogoWordmarkAndThemeToggle(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
 	newTestServer().ServeHTTP(recorder, request)
 
 	body := recorder.Body.String()
 	required := []string{
-		`<span class="mark mark-c"`,
-		`<span class="mark mark-r"`,
+		`<svg class="logo logo-c"`,
+		`<svg class="logo logo-rust"`,
+		`<span class="wm-text">reato</span>`,
+		`<span class="wm-text">be</span>`,
 		`id="theme-toggle"`,
 		`<canvas id="neural"`,
 		`/static/app.js`,
@@ -118,6 +121,36 @@ func TestNoRepositoryCounters(t *testing.T) {
 	}
 }
 
+func TestHasanITOnlyInHead(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
+
+	body := recorder.Body.String()
+	bodyStart := strings.Index(body, "<body>")
+	if bodyStart < 0 {
+		t.Fatal("body tag missing")
+	}
+	if strings.Contains(body[bodyStart:], "Hasan IT") {
+		t.Error("visible page must not show Hasan IT")
+	}
+	for _, removed := range []string{`id="work"`, `id="writing"`} {
+		if strings.Contains(body, removed) {
+			t.Errorf("page still has section %q", removed)
+		}
+	}
+}
+
+func TestFaviconIsCLogo(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/static/favicon.svg", nil))
+	body := recorder.Body.String()
+	for _, needle := range []string{`viewBox="0 0 38 42"`, `#00599c`, `#659ad2`} {
+		if !strings.Contains(body, needle) {
+			t.Errorf("favicon is missing %q", needle)
+		}
+	}
+}
+
 func TestRolesAndConnectLinks(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -130,6 +163,9 @@ func TestRolesAndConnectLinks(t *testing.T) {
 		"Wolftagon",
 		"Omnisains",
 		"Indoplatform",
+		"nadisafar.tigo.co.id",
+		"github.com/CreatorB/laravel-daurah",
+		"Saudi Arabia",
 		"linkedin.com/in/creatorbe",
 		"wa.me/6289619060672",
 		"youtube.com/@HasanBasriCreatorbe",
@@ -213,7 +249,7 @@ func TestGzipIsCompressedAndReadable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("gzip body read failed: %v", err)
 	}
-	if !strings.Contains(string(body), `<h1 class="name">Hasan IT</h1>`) {
+	if !strings.Contains(string(body), `<h1 class="name" aria-label="CreatoRbe">`) {
 		t.Error("gzip body has no page title")
 	}
 }
@@ -226,7 +262,7 @@ func TestPlainBodyWithoutGzip(t *testing.T) {
 	if recorder.Header().Get("Content-Encoding") != "" {
 		t.Error("body must not be compressed without gzip accept header")
 	}
-	if !strings.Contains(recorder.Body.String(), `<h1 class="name">Hasan IT</h1>`) {
+	if !strings.Contains(recorder.Body.String(), `<h1 class="name" aria-label="CreatoRbe">`) {
 		t.Error("plain body has no page title")
 	}
 }
@@ -262,5 +298,21 @@ func TestFeedRss(t *testing.T) {
 	}
 	if !strings.Contains(body, "creatorbe.github.io") {
 		t.Error("feed has no blog link")
+	}
+}
+
+func TestThemeStorageKeyMatches(t *testing.T) {
+	handler := newTestServer()
+	page := httptest.NewRecorder()
+	handler.ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/", nil))
+	script := httptest.NewRecorder()
+	handler.ServeHTTP(script, httptest.NewRequest(http.MethodGet, "/static/app.js", nil))
+
+	const key = "'creatorbe-theme'"
+	if !strings.Contains(page.Body.String(), key) {
+		t.Errorf("inline theme bootstrap does not use %s", key)
+	}
+	if !strings.Contains(script.Body.String(), key) {
+		t.Errorf("app.js does not use %s", key)
 	}
 }

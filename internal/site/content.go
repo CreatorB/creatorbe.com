@@ -1,34 +1,36 @@
 package site
 
 type Profile struct {
-	SiteName     string
-	SiteURL      string
-	Title        string
-	Description  string
-	RealName     string
-	Handle       string
-	Role         string
-	Location     string
-	Availability string
-	TypingSpeed  string
-	Avatar       string
-	GitHubURL    string
-	BlogURL      string
-	Intro        []string
+	SiteName      string
+	SiteURL       string
+	Title         string
+	Description   string
+	RealName      string
+	DisplayName   string
+	Handle        string
+	Role          string
+	Location      string
+	Availability  string
+	Tagline       string
+	Avatar        string
+	GitHubURL     string
+	BlogURL       string
+	YouTubeURL    string
+	ShowcaseImage string
+	Intro         []string
 }
 
 type Role struct {
-	Title   string
-	Org     string
-	OrgURL  string
-	Details []string
+	Title    string
+	Org      string
+	OrgURL   string
+	Projects []Project
 }
 
-type Work struct {
-	Name    string
-	Stack   string
-	Summary string
-	URL     string
+type Project struct {
+	Name  string
+	URL   string
+	Stack string
 }
 
 type Link struct {
@@ -50,31 +52,31 @@ type Quote struct {
 }
 
 type PageData struct {
-	Profile   Profile
-	Roles     []Role
-	Work      []Work
-	Links     []Link
-	BlogPosts []BlogPost
-	Quote     Quote
+	Profile Profile
+	Roles   []Role
+	Links   []Link
+	Quote   Quote
 }
 
 var profile = Profile{
-	SiteName:     "Hasan IT",
-	Title:        "Hasan IT - Software Engineer, Fullstack Developer and IT Generalist",
-	Description:  "Hasan Basri (creatorbe) is a software engineer and author. Fullstack developer, IT generalist and DevOps engineer building web, mobile and infrastructure systems.",
-	RealName:     "Hasan Basri",
-	Handle:       "creatorbe",
-	Role:         "Software Engineer and Author",
-	Location:     "Bogor, Indonesia",
-	Availability: "Open to remote work and relocation opportunities",
-	TypingSpeed:  "around 80 WPM",
-	Avatar:       "https://avatars.githubusercontent.com/u/6529730?v=4",
-	GitHubURL:    "https://github.com/CreatorB",
-	BlogURL:      "https://creatorbe.github.io",
+	SiteName:      "CreatoRbe",
+	Title:         "Hasan IT",
+	Description:   "Hasan Basri (creatorbe) is a software engineer and author. Fullstack developer, IT generalist, DevOps and AI orchestrator building web, mobile and infrastructure systems.",
+	RealName:      "Hasan Basri",
+	DisplayName:   "Hasan B",
+	Handle:        "creatorbe",
+	Role:          "Software Engineer and Author",
+	Location:      "Bogor, Indonesia",
+	Availability:  "Open to remote work and relocation opportunities - Saudi Arabia.",
+	Tagline:       "Others chase progress - I automate the process",
+	Avatar:        "https://avatars.githubusercontent.com/u/6529730?v=4",
+	GitHubURL:     "https://github.com/CreatorB",
+	BlogURL:       "https://creatorbe.github.io",
+	YouTubeURL:    "https://www.youtube.com/@HasanBasriCreatorbe",
+	ShowcaseImage: "https://raw.githubusercontent.com/CreatorB/creatorb/main/hasan-creatorbe-cctv-obs-streaming.webp",
 	Intro: []string{
-		"Software engineer and author at creatorbe.github.io, working across web, mobile, and infrastructure since long before the tools got comfortable.",
-		"I build the whole stack myself: servers, networks, backends, and the applications that run on them.",
-		"My daily driver is the terminal, a fast keyboard, and shipping solutions that stay maintainable after the deadline.",
+		"Hi, I'm Hasan B a.k.a creatorbe - Software Engineer and Author at creatorbe.github.io.",
+		"I also enjoy typing strings at a steady pace of around 80 WPM, long before AI made it easier, haha... but crafting impactful solutions is still what gives me a dopamine rush.",
 	},
 }
 
@@ -83,102 +85,66 @@ var roles = []Role{
 		Title:  "Fullstack Developer",
 		Org:    "Solve8",
 		OrgURL: "https://solve8.co.id/",
-		Details: []string{
-			"Telkomsel product dashboard - NextJS, TypeScript, Laravel",
-			"Umrah and Hajj smartwatch tracker - Go, NextJS, Flutter",
+		Projects: []Project{
+			{Name: "Telkomsel Product", URL: "https://dashboard.digiport.telkomsel.com/", Stack: "NextJS, TypeScript, Laravel"},
+			{Name: "Umrah and Hajj smartwatch tracker", URL: "https://nadisafar.tigo.co.id/", Stack: "Go, NextJS, Flutter"},
 		},
 	},
 	{
 		Title:  "Programmer",
 		Org:    "HydSoft",
 		OrgURL: "https://hydsoft.id/",
-		Details: []string{
-			"Islamic product suite - Hyd Script (eTango), Go",
+		Projects: []Project{
+			{Name: "Islamic Product", URL: "https://hydsoft.id", Stack: "Hyd Script (ETengo), Go"},
 		},
 	},
 	{
 		Title:  "IT Generalist",
 		Org:    "Ma'had al-Imam asy-Syathiby",
-		OrgURL: "https://syathiby.id/",
-		Details: []string{
-			"IT infrastructure - hardware, software, image runner, Raspberry Pi, RFID, MikroTik, UniFi, PABX, IT teaching",
-			"Islamic boarding school apps - Flutter",
-			"Syathiby.id - WordPress, PSB admissions - native PHP",
-			"KIAS Arabic course - TALL stack, Ma'had Aly university site - NextJS and TypeScript",
+		OrgURL: "https://syathiby.id",
+		Projects: []Project{
+			{Name: "IT Infrastructure", URL: "https://creatorbe.github.io/fullstack-it/2025/11/03/it-infrastructure-handbook.html", Stack: "Hardware, ImageRunner, Raspberry Pi, RFID, MikroTik, UniFi, PABX, IT teaching"},
+			{Name: "Islamic Boarding School Apps", URL: "https://play.google.com/store/apps/developer?id=BIN+ABBAS", Stack: "Flutter"},
+			{Name: "Syathiby.id", URL: "https://syathiby.id", Stack: "WordPress"},
+			{Name: "PSB Syathiby", URL: "https://psb.syathiby.id", Stack: "Native PHP"},
+			{Name: "Rodja Twibbon", URL: "https://github.com/CreatorB/twibbon-rodja", Stack: "Vite"},
+			{Name: "Daurah Syaikh Management", URL: "https://github.com/CreatorB/laravel-daurah", Stack: "Laravel"},
+			{Name: "KIAS - Islamic and Arabic Course", URL: "https://github.com/CreatorB/kias_syathiby", Stack: "TALL Stack"},
+			{Name: "Ma'had Aly - University Site", URL: "https://github.com/CreatorB/NextJS-mahadaly", Stack: "NextJS, TypeScript"},
 		},
 	},
 	{
 		Title:  "Mobile Developer",
 		Org:    "Wolftagon",
-		OrgURL: "https://wolftagon.com/",
-		Details: []string{
-			"Medical manufacturers platform - NextJS, AdonisJS, Flutter",
-			"Kolektibles card collectors - Go, Flutter",
+		OrgURL: "https://wolftagon.com",
+		Projects: []Project{
+			{Name: "Medical Manufacturers Platform", URL: "https://med-map.org", Stack: "NextJS, AdonisJS, Flutter"},
+			{Name: "Kolektibles Card Collectors", URL: "https://kolektibles.com", Stack: "Go, Flutter"},
 		},
 	},
 	{
 		Title:  "DevOps",
 		Org:    "Yayasan Omnisains Indonesia",
-		OrgURL: "https://omnisains.id/",
-		Details: []string{
-			"Operations for every fullstack system I have shipped",
+		OrgURL: "https://omnisains.id",
+		Projects: []Project{
+			{Name: "Every full-stack system I have developed", Stack: "Hidden information"},
 		},
 	},
 	{
 		Title:  "AI Orchestrator",
 		Org:    "Indoplatform",
-		OrgURL: "https://indoplatform.id/",
-		Details: []string{
-			"CTO of a tiny business building useful things",
-			"How I built an agentic coding workflow - h4ck",
+		OrgURL: "https://indoplatform.id",
+		Projects: []Project{
+			{Name: "CTO of a tiny business, building useful things"},
+			{Name: "How I built an agentic coding workflow - h4ck", URL: "https://github.com/CreatorB/h4ck"},
 		},
 	},
 	{
-		Title:  "AI Engineer",
-		Org:    "",
-		OrgURL: "",
-		Details: []string{
-			"Fuzzy search and chat bot - Drupal with AI models",
+		Title: "AI Engineer",
+		Org:   "Hidden information",
+		Projects: []Project{
+			{Name: "Fuzzy Search and Chat Bot", URL: "https://github.com/CreatorB/drupal-ai", Stack: "Drupal, AI models"},
 		},
-	},
-}
-
-var work = []Work{
-	{
-		Name:    "h4ck",
-		Stack:   "PHP, Shell",
-		Summary: "Remote access toolkit for my own devices: SSH, VNC, SMB repair, web terminal, and WebDAV file sharing. Every tool installs from a single command.",
-		URL:     "https://github.com/CreatorB/h4ck",
-	},
-	{
-		Name:    "ak-45",
-		Stack:   "Kotlin",
-		Summary: "Android app that helps parents monitor device usage responsibly.",
-		URL:     "https://github.com/CreatorB/ak-45",
-	},
-	{
-		Name:    "creatorbe.com",
-		Stack:   "Go",
-		Summary: "This site: a single Go binary serving the whole landing page, embedded templates, and no third-party runtime dependency.",
-		URL:     "https://github.com/CreatorB/creatorbe.com",
-	},
-	{
-		Name:    "drupal-ai",
-		Stack:   "Drupal, AI models",
-		Summary: "Fuzzy search and chat bot for Drupal sites.",
-		URL:     "https://github.com/CreatorB/drupal-ai",
-	},
-	{
-		Name:    "kias_syathiby",
-		Stack:   "TALL stack",
-		Summary: "Islamic and Arabic course platform for KIAS Syathiby.",
-		URL:     "https://github.com/CreatorB/kias_syathiby",
-	},
-	{
-		Name:    "twibbon-rodja",
-		Stack:   "Vite",
-		Summary: "Twibbon generator for Rodja TV greetings.",
-		URL:     "https://github.com/CreatorB/twibbon-rodja",
 	},
 }
 
@@ -221,11 +187,9 @@ func pageData(baseURL string) PageData {
 	data := profile
 	data.SiteURL = baseURL
 	return PageData{
-		Profile:   data,
-		Roles:     roles,
-		Work:      work,
-		Links:     links,
-		BlogPosts: blogPosts,
-		Quote:     quote,
+		Profile: data,
+		Roles:   roles,
+		Links:   links,
+		Quote:   quote,
 	}
 }
