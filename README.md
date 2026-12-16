@@ -1,5 +1,7 @@
 # creatorbe.com
 
+Live site: **[creatorbe.com](https://creatorbe.com)**
+
 Personal landing page and site for Hasan IT (Hasan Basri, `creatorbe`). A single Go
 binary serves the whole page: templates, CSS, and JavaScript are embedded, there is
 no third-party runtime dependency, and no database is involved.
@@ -39,6 +41,7 @@ no third-party runtime dependency, and no database is involved.
 | `internal/site/site_test.go` | Handler, SEO, gzip, header, and asset tests. |
 | `scripts/build.sh` | Builds the local and the Linux amd64 binaries. |
 | `scripts/deploy.sh` | Deployment plan plus verification commands, supports `--dry-run`. |
+| `scripts/keepalive.sh` | Health check that restarts the binary on the hosting; run by cron. |
 | `docs/runbooks/deploy.md` | Manual deployment to the cPanel hosting. |
 | `docs/runbooks/seo.md` | How to edit the page content and keep the SEO intact. |
 
@@ -69,11 +72,93 @@ uploaded. Full procedure in `docs/runbooks/deploy.md`; the short version:
 3. Point the domain at it with an `.htaccess` rewrite rule, excluding `terminal.php`,
    `dav.php`, and the other h4ck tool files that must stay on PHP.
 
+## Running on the hosting
+
+The hosting is cPanel shared hosting without SSH. Commands run through the web
+terminal at `https://creatorbe.com/terminal.php`; its password is kept privately, not
+in this repository. In that terminal `HOME` is `/tmp`, so always use absolute paths.
+
+| Item | Location |
+|---|---|
+| Binary | `/home/creatorb/creatorbe.com` |
+| Log | `/home/creatorb/creatorbe.log` |
+| Keepalive script | `/home/creatorb/creatorbe-keepalive.sh` (copy of `scripts/keepalive.sh`) |
+| Internal address | `127.0.0.1:8899`, proxied by `~/public_html/.htaccess` |
+
+### Check whether it is running
+
+```bash
+curl -s http://127.0.0.1:8899/healthz
+ps -eo pid,args | grep "[c]reatorbe.com -addr"
+tail -n 30 /home/creatorb/creatorbe.log
+```
+
+`{"status":"ok",...}` means the site is up. A 503 or "Proxy Error" on
+`https://creatorbe.com` means the binary is not running.
+
+### Start it manually
+
+```bash
+cd /home/creatorb && setsid nohup ./creatorbe.com -addr 127.0.0.1:8899 -base-url https://creatorbe.com >> /home/creatorb/creatorbe.log 2>&1 < /dev/null &
+sleep 2; curl -s http://127.0.0.1:8899/healthz
+```
+
+Or run the keepalive script once; it only starts the binary when the health check
+fails:
+
+```bash
+sh /home/creatorb/creatorbe-keepalive.sh; echo "exit=$?"
+```
+
+### Restart it (for example after uploading a new binary)
+
+```bash
+kill $(ps -eo pid,args | awk '/[c]reatorbe.com -addr 127.0.0.1:8899/ {print $1}')
+sh /home/creatorb/creatorbe-keepalive.sh; echo "exit=$?"
+```
+
+Avoid `pkill -f creatorbe.com` inside the web terminal: the pattern also matches the
+terminal's own shell command and kills it.
+
+### Automatic restart (cron)
+
+Shared hosting has no service manager, so the binary stops whenever the hosting
+restarts. A cron job runs the keepalive script every 5 minutes: if
+`/healthz` does not answer, the script starts the binary again and writes a line to
+the log. Worst case downtime after a hosting restart is about 5 minutes.
+
+Installed entry (`crontab -l`):
+
+```cron
+*/5 * * * * /bin/sh /home/creatorb/creatorbe-keepalive.sh >/dev/null 2>&1
+```
+
+Install or repair it from the web terminal:
+
+```bash
+curl -fsSL "https://raw.githubusercontent.com/CreatorB/creatorbe.com/dev/scripts/keepalive.sh?t=$(date +%s)" -o /home/creatorb/creatorbe-keepalive.sh
+chmod 700 /home/creatorb/creatorbe-keepalive.sh
+(crontab -l 2>/dev/null | grep -v creatorbe-keepalive.sh; echo "*/5 * * * * /bin/sh /home/creatorb/creatorbe-keepalive.sh >/dev/null 2>&1") | crontab -
+crontab -l
+```
+
+The same entry can be added from cPanel, Cron Jobs, "Once Per Five Minutes".
+Remove it with `crontab -l | grep -v creatorbe-keepalive.sh | crontab -`.
+
+Keepalive messages in the log start with `keepalive:`:
+
+```bash
+grep keepalive: /home/creatorb/creatorbe.log | tail
+```
+
+The script reads optional overrides: `CREATORBE_DIR`, `CREATORBE_BIN`,
+`CREATORBE_ADDR`, `CREATORBE_BASE_URL`, `CREATORBE_LOG`.
+
 ## Known limits
 
 - Static content only: no database, no forms, no comments.
-- The binary has to be restarted after a hosting restart, because shared hosting has
-  no service manager for user binaries.
+- After a hosting restart the binary is down until the next cron run (up to 5
+  minutes), because shared hosting has no service manager for user binaries.
 
 ## Credits
 
