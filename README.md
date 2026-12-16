@@ -138,12 +138,23 @@ Install or repair it from the web terminal:
 ```bash
 curl -fsSL "https://raw.githubusercontent.com/CreatorB/creatorbe.com/dev/scripts/keepalive.sh?t=$(date +%s)" -o /home/creatorb/creatorbe-keepalive.sh
 chmod 700 /home/creatorb/creatorbe-keepalive.sh
-(crontab -l 2>/dev/null | grep -v creatorbe-keepalive.sh; echo "*/5 * * * * /bin/sh /home/creatorb/creatorbe-keepalive.sh >/dev/null 2>&1") | crontab -
+crontab -l 2>/dev/null | grep -v creatorbe-keepalive.sh > /home/creatorb/.crontab.tmp
+echo "*/5 * * * * /bin/sh /home/creatorb/creatorbe-keepalive.sh >/dev/null 2>&1" >> /home/creatorb/.crontab.tmp
+crontab /home/creatorb/.crontab.tmp && rm -f /home/creatorb/.crontab.tmp
 crontab -l
 ```
 
+Always go through a temporary file as above. A one-line pipe such as
+`crontab -l | grep -v ... | crontab -` reads and writes the crontab at the same time
+and can wipe every entry.
+
 The same entry can be added from cPanel, Cron Jobs, "Once Per Five Minutes".
-Remove it with `crontab -l | grep -v creatorbe-keepalive.sh | crontab -`.
+Remove it the same way, without the `echo` line:
+
+```bash
+crontab -l 2>/dev/null | grep -v creatorbe-keepalive.sh > /home/creatorb/.crontab.tmp
+crontab /home/creatorb/.crontab.tmp && rm -f /home/creatorb/.crontab.tmp
+```
 
 Keepalive messages in the log start with `keepalive:`:
 
