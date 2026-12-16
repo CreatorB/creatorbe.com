@@ -14,6 +14,7 @@ type Profile struct {
 	Tagline       string
 	Avatar        string
 	GitHubURL     string
+	RepoURL       string
 	BlogURL       string
 	BlogLabel     string
 	YouTubeURL    string
@@ -72,6 +73,7 @@ var profile = Profile{
 	Tagline:       "Others chase progress - I automate the process",
 	Avatar:        "https://avatars.githubusercontent.com/u/6529730?v=4",
 	GitHubURL:     "https://github.com/CreatorB",
+	RepoURL:       "https://github.com/CreatorB/creatorbe.com",
 	BlogURL:       "https://creatorbe.github.io",
 	BlogLabel:     "creatorbe.github.io",
 	YouTubeURL:    "https://www.youtube.com/@HasanBasriCreatorbe",

@@ -354,3 +354,19 @@ func TestExternalLinksOpenInNewTab(t *testing.T) {
 		}
 	}
 }
+
+func TestFooterLinksToSourceRepository(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
+	body := recorder.Body.String()
+
+	footerStart := strings.Index(body, `<footer class="footer">`)
+	if footerStart < 0 {
+		t.Fatal("footer missing")
+	}
+	footer := body[footerStart:]
+	needle := `<p class="source"><a href="https://github.com/CreatorB/creatorbe.com" target="_blank" rel="noopener noreferrer">`
+	if !strings.Contains(footer, needle) {
+		t.Errorf("footer is missing the source repository link %q", needle)
+	}
+}

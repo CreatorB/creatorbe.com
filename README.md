@@ -6,6 +6,21 @@ Personal landing page and site for Hasan IT (Hasan Basri, `creatorbe`). A single
 binary serves the whole page: templates, CSS, and JavaScript are embedded, there is
 no third-party runtime dependency, and no database is involved.
 
+## Screenshots
+
+| Desktop, dark | Desktop, light |
+|---|---|
+| ![Desktop, dark theme](docs/screenshots/desktop-dark.png) | ![Desktop, light theme](docs/screenshots/desktop-light.png) |
+
+| Mobile, dark | Mobile, light |
+|---|---|
+| <img src="docs/screenshots/mobile-dark.png" alt="Mobile, dark theme" width="260"> | <img src="docs/screenshots/mobile-light.png" alt="Mobile, light theme" width="260"> |
+
+Refresh them after a visual change: run the site locally, then capture 1280x800 (desktop)
+and 360x760 at 2x (mobile) in both themes into `docs/screenshots/`.
+
+## Routes
+
 | Route | Content |
 |---|---|
 | `/` | Landing page (intro, mission, exposed projects, contact) |
@@ -44,6 +59,7 @@ no third-party runtime dependency, and no database is involved.
 | `scripts/keepalive.sh` | Health check that restarts the binary on the hosting; run by cron. |
 | `docs/runbooks/deploy.md` | Manual deployment to the cPanel hosting. |
 | `docs/runbooks/seo.md` | How to edit the page content and keep the SEO intact. |
+| `docs/screenshots/` | README screenshots, desktop and mobile in both themes. |
 
 ## Commands
 
@@ -65,12 +81,32 @@ bash scripts/deploy.sh --dry-run
 ## Deployment
 
 The shared hosting runs no Go toolchain, so the binary is cross-compiled on a PC and
-uploaded. Full procedure in `docs/runbooks/deploy.md`; the short version:
+uploaded through a GitHub release. Branch flow: `dev` -> `staging` -> `main`. The
+`.htaccess` proxy setup is in `docs/runbooks/deploy.md`.
 
-1. Build: `GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags "-s -w"`.
-2. Upload the binary to the hosting and run it on `127.0.0.1:8899`.
-3. Point the domain at it with an `.htaccess` rewrite rule, excluding `terminal.php`,
-   `dav.php`, and the other h4ck tool files that must stay on PHP.
+1. On the PC, check and build, then publish a release from `main` (replace `vX.Y.Z`):
+   ```bash
+   gofmt -l . && go vet ./... && go test ./... && bash scripts/build.sh
+   sha256sum dist/creatorbe.com-linux-amd64
+   gh release create vX.Y.Z dist/creatorbe.com-linux-amd64 --target main --title "creatorbe.com vX.Y.Z" --notes "..."
+   ```
+2. In the web terminal, download next to the running binary and compare the hash with
+   the one printed on the PC:
+   ```bash
+   curl -fsSL -o /home/creatorb/creatorbe.com.new "https://github.com/CreatorB/creatorbe.com/releases/download/vX.Y.Z/creatorbe.com-linux-amd64?t=$(date +%s)"
+   sha256sum /home/creatorb/creatorbe.com.new
+   ```
+3. Keep the current binary as `creatorbe.com.prev` (used by the rollback below), swap,
+   and restart:
+   ```bash
+   chmod 755 /home/creatorb/creatorbe.com.new
+   cp -p /home/creatorb/creatorbe.com /home/creatorb/creatorbe.com.prev
+   mv -f /home/creatorb/creatorbe.com.new /home/creatorb/creatorbe.com
+   kill $(ps -eo pid,args | awk '/[c]reatorbe.com -addr 127.0.0.1:8899/ {print $1}')
+   sh /home/creatorb/creatorbe-keepalive.sh; echo "exit=$?"
+   ```
+4. Verify: `curl -s https://creatorbe.com/healthz`, then open the site on a phone and a
+   desktop. `https://creatorbe.com/terminal.php` must still show the PHP login page.
 
 ## Running on the hosting
 
@@ -119,6 +155,37 @@ sh /home/creatorb/creatorbe-keepalive.sh; echo "exit=$?"
 
 Avoid `pkill -f creatorbe.com` inside the web terminal: the pattern also matches the
 terminal's own shell command and kills it.
+
+### Rollback
+
+Every deploy keeps the previous binary as `/home/creatorb/creatorbe.com.prev`.
+
+Fast rollback to the previous binary (about 2 seconds of downtime):
+
+```bash
+mv -f /home/creatorb/creatorbe.com /home/creatorb/creatorbe.com.bad
+mv -f /home/creatorb/creatorbe.com.prev /home/creatorb/creatorbe.com
+kill $(ps -eo pid,args | awk '/[c]reatorbe.com -addr 127.0.0.1:8899/ {print $1}')
+sh /home/creatorb/creatorbe-keepalive.sh; echo "exit=$?"
+curl -s http://127.0.0.1:8899/healthz
+```
+
+To roll forward again, swap the names back (`creatorbe.com.bad` becomes
+`creatorbe.com`) and restart the same way.
+
+Rollback to any older release (list them with `gh release list` on the PC):
+
+```bash
+curl -fsSL -o /home/creatorb/creatorbe.com.new "https://github.com/CreatorB/creatorbe.com/releases/download/vX.Y.Z/creatorbe.com-linux-amd64?t=$(date +%s)"
+chmod 755 /home/creatorb/creatorbe.com.new
+mv -f /home/creatorb/creatorbe.com.new /home/creatorb/creatorbe.com
+kill $(ps -eo pid,args | awk '/[c]reatorbe.com -addr 127.0.0.1:8899/ {print $1}')
+sh /home/creatorb/creatorbe-keepalive.sh; echo "exit=$?"
+```
+
+Then bring the code in line with what is live: on the PC, `git revert` the bad commits
+on `dev` and promote through `staging` to `main` as usual. History is never rewritten
+for a rollback.
 
 ### Automatic restart (cron)
 
