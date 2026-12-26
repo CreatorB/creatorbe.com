@@ -26,6 +26,7 @@ type options struct {
 type stepReport struct {
 	Step   string        `json:"step"`
 	OK     bool          `json:"ok"`
+	Fatal  bool          `json:"fatal"`
 	Detail []string      `json:"detail,omitempty"`
 	Errors []string      `json:"errors,omitempty"`
 	Checks []checkResult `json:"checks,omitempty"`
@@ -42,7 +43,7 @@ func main() {
 func parseOptions() options {
 	defaultTokenFile := filepath.Join("..", "..", "work", "secrets", "cloudflare.env")
 	opts := options{}
-	flag.StringVar(&opts.token, "token", "", "API token Cloudflare; default dari env CLOUDFLARE_API_TOKEN atau berkas token")
+	flag.StringVar(&opts.token, "token", "", "API token Cloudflare; default dari env CLOUDFLARE_API_TOKEN atau berkas token (flag ini menyimpan token di riwayat shell)")
 	flag.StringVar(&opts.tokenFile, "token-file", defaultTokenFile, "berkas .env yang memuat CLOUDFLARE_API_TOKEN")
 	flag.StringVar(&opts.zone, "zone", "creatorbe.com", "nama zone yang dikelola")
 	flag.StringVar(&opts.originIP, "origin-ip", "103.178.146.156", "IP hosting cPanel sebagai target record A")
@@ -152,11 +153,11 @@ func run(opts options) error {
 		}
 		api = newClient(token)
 		if err := api.verifyToken(ctx); err != nil {
-			return fmt.Errorf("token ditolak Cloudflare: %w", err)
+			fmt.Println("peringatan: endpoint verifikasi token tidak bisa diakses: " + err.Error())
 		}
 		found, err := api.findZone(ctx, opts.zone)
 		if err != nil {
-			return err
+			return fmt.Errorf("zona %s tidak dapat diakses dengan token ini: %w", opts.zone, err)
 		}
 		zone = found
 		fmt.Printf("zone %s (id %s) status %s\n", zone.Name, zone.ID, zone.Status)
@@ -198,7 +199,7 @@ func run(opts options) error {
 
 	failed := 0
 	for _, report := range reports {
-		if !report.OK {
+		if !report.OK && report.Fatal {
 			failed++
 		}
 	}
@@ -235,8 +236,31 @@ func printReport(report stepReport) {
 	fmt.Println()
 }
 
+func buildRecord(target dnsTarget) dnsRecord {
+	priority := target.Priority
+	record := dnsRecord{
+		Type: target.Type, Name: target.Name, Content: target.Content,
+		Proxied: target.Proxied, TTL: 1, Priority: &priority,
+	}
+	if target.Type != "MX" {
+		record.Priority = nil
+	}
+	return record
+}
+
+func findRecord(records []dnsRecord, id string) *dnsRecord {
+	for index := range records {
+		if records[index].ID == id {
+			found := records[index]
+			found.ID = ""
+			return &found
+		}
+	}
+	return nil
+}
+
 func stepDNS(ctx context.Context, api *client, zoneID string, opts options) stepReport {
-	report := stepReport{Step: "dns"}
+	report := stepReport{Step: "dns", Fatal: true}
 	existing, err := api.listDNS(ctx, zoneID)
 	if err != nil {
 		report.Errors = append(report.Errors, err.Error())
@@ -255,15 +279,7 @@ func stepDNS(ctx context.Context, api *client, zoneID string, opts options) step
 				report.Detail = append(report.Detail, line)
 				continue
 			}
-			priority := action.To.Priority
-			record := dnsRecord{
-				Type: action.To.Type, Name: action.To.Name, Content: action.To.Content,
-				Proxied: action.To.Proxied, TTL: 1, Priority: &priority,
-			}
-			if action.To.Type != "MX" {
-				record.Priority = nil
-			}
-			if _, err := api.createDNS(ctx, zoneID, record); err != nil {
+			if _, err := api.createDNS(ctx, zoneID, buildRecord(action.To)); err != nil {
 				report.Errors = append(report.Errors, err.Error())
 				continue
 			}
@@ -273,15 +289,7 @@ func stepDNS(ctx context.Context, api *client, zoneID string, opts options) step
 				report.Detail = append(report.Detail, line)
 				continue
 			}
-			priority := action.To.Priority
-			record := dnsRecord{
-				Type: action.To.Type, Name: action.To.Name, Content: action.To.Content,
-				Proxied: action.To.Proxied, TTL: 1, Priority: &priority,
-			}
-			if action.To.Type != "MX" {
-				record.Priority = nil
-			}
-			if err := api.updateDNS(ctx, zoneID, action.RecordID, record); err != nil {
+			if err := api.updateDNS(ctx, zoneID, action.RecordID, buildRecord(action.To)); err != nil {
 				report.Errors = append(report.Errors, err.Error())
 				continue
 			}
@@ -291,20 +299,21 @@ func stepDNS(ctx context.Context, api *client, zoneID string, opts options) step
 				report.Detail = append(report.Detail, line)
 				continue
 			}
+			removed := findRecord(existing, action.ConflictID)
 			if err := api.deleteDNS(ctx, zoneID, action.ConflictID); err != nil {
 				report.Errors = append(report.Errors, err.Error())
 				continue
 			}
-			priority := action.To.Priority
-			record := dnsRecord{
-				Type: action.To.Type, Name: action.To.Name, Content: action.To.Content,
-				Proxied: action.To.Proxied, TTL: 1, Priority: &priority,
-			}
-			if action.To.Type != "MX" {
-				record.Priority = nil
-			}
-			if _, err := api.createDNS(ctx, zoneID, record); err != nil {
-				report.Errors = append(report.Errors, err.Error())
+			if _, err := api.createDNS(ctx, zoneID, buildRecord(action.To)); err != nil {
+				report.Errors = append(report.Errors, "gagal membuat record baru: "+err.Error())
+				if removed != nil {
+					if _, restoreErr := api.createDNS(ctx, zoneID, *removed); restoreErr != nil {
+						report.Errors = append(report.Errors, "gagal memulihkan record lama: "+restoreErr.Error())
+					} else {
+						report.Detail = append(report.Detail,
+							"record lama dipulihkan: "+removed.Type+" "+removed.Name+" "+removed.Content)
+					}
+				}
 				continue
 			}
 			report.Detail = append(report.Detail, line)
@@ -315,7 +324,7 @@ func stepDNS(ctx context.Context, api *client, zoneID string, opts options) step
 }
 
 func stepSettings(ctx context.Context, api *client, zoneID string, opts options) stepReport {
-	report := stepReport{Step: "ssl"}
+	report := stepReport{Step: "ssl", Fatal: true}
 	for _, setting := range zoneSettingTargets() {
 		line := fmt.Sprintf("%s = %s", setting.ID, setting.Value)
 		if !opts.apply {
@@ -333,7 +342,7 @@ func stepSettings(ctx context.Context, api *client, zoneID string, opts options)
 }
 
 func stepRules(ctx context.Context, api *client, zoneID string, opts options) stepReport {
-	report := stepReport{Step: "rules"}
+	report := stepReport{Step: "rules", Fatal: true}
 	specs := ruleTargets(opts.zone)
 	phases := []string{}
 	seen := map[string]bool{}
@@ -356,7 +365,7 @@ func stepRules(ctx context.Context, api *client, zoneID string, opts options) st
 		}
 		if len(plan.Foreign) > 0 {
 			report.Detail = append(report.Detail,
-				fmt.Sprintf("%s: %d aturan lain dipertahankan", phase, len(plan.Foreign)))
+				fmt.Sprintf("%s: %d aturan lain dipertahankan dan urutannya tidak diubah", phase, len(plan.Foreign)))
 		}
 		for _, rule := range plan.Managed {
 			ref, _ := rule["ref"].(string)
@@ -365,21 +374,23 @@ func stepRules(ctx context.Context, api *client, zoneID string, opts options) st
 		if !opts.apply {
 			continue
 		}
-		err = api.putEntrypoint(ctx, zoneID, phase, name, plan.merged())
-		if err != nil {
+		firstErr := api.putEntrypoint(ctx, zoneID, phase, name, existing.kind(), plan.merged(), found)
+		if firstErr != nil {
 			applied := false
-			for index := 0; index < plan.alternativeCount(); index++ {
-				retry := api.putEntrypoint(ctx, zoneID, phase, name, plan.mergedWithAlternative(index))
-				if retry == nil {
-					err = nil
-					applied = true
-					report.Detail = append(report.Detail,
-						fmt.Sprintf("%s: memakai bentuk action_parameters alternatif %d", phase, index+1))
-					break
+			if isValidationError(firstErr) {
+				for index := 0; index < plan.alternativeCount(); index++ {
+					retry := api.putEntrypoint(ctx, zoneID, phase, name, existing.kind(), plan.mergedWithAlternative(index), found)
+					if retry == nil {
+						firstErr = nil
+						applied = true
+						report.Detail = append(report.Detail,
+							fmt.Sprintf("%s: memakai bentuk action_parameters alternatif %d", phase, index+1))
+						break
+					}
 				}
 			}
 			if !applied {
-				report.Errors = append(report.Errors, phase+": "+err.Error())
+				report.Errors = append(report.Errors, phase+": "+firstErr.Error())
 				continue
 			}
 		}
@@ -402,12 +413,12 @@ func stepBot(ctx context.Context, api *client, zoneID string, opts options) step
 	}
 	if !opts.apply {
 		report.Detail = append(report.Detail, "fight_mode = false")
+		report.OK = true
 		return report
 	}
 	if err := api.setBotFightMode(ctx, zoneID, false); err != nil {
-		report.Detail = append(report.Detail, "fight_mode tidak bisa diubah lewat API: "+err.Error())
+		report.Errors = append(report.Errors, "fight_mode tidak bisa diubah lewat API: "+err.Error())
 		report.Detail = append(report.Detail, "ubah manual di dashboard: Security -> Bots")
-		report.OK = true
 		return report
 	}
 	report.Detail = append(report.Detail, "fight_mode = false")
@@ -416,7 +427,7 @@ func stepBot(ctx context.Context, api *client, zoneID string, opts options) step
 }
 
 func stepVerify(ctx context.Context, zone string) stepReport {
-	report := stepReport{Step: "verify"}
+	report := stepReport{Step: "verify", Fatal: true}
 	for _, check := range verifySite(ctx, zone) {
 		status := "gagal"
 		if check.OK {

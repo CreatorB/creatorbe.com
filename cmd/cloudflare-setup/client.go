@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const apiBase = "https://api.cloudflare.com/client/v4"
+var apiBase = "https://api.cloudflare.com/client/v4"
 
 type apiError struct {
 	Status int
@@ -95,8 +95,6 @@ type zoneInfo struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Status      string `json:"status"`
-	Paused      bool   `json:"paused"`
-	Type        string `json:"type"`
 	Nameservers []struct {
 		Name string `json:"name"`
 	} `json:"name_servers"`
@@ -128,19 +126,25 @@ type dnsRecord struct {
 	Proxied  bool   `json:"proxied"`
 	Priority *int   `json:"priority,omitempty"`
 	TTL      int    `json:"ttl,omitempty"`
-	Comment  string `json:"comment,omitempty"`
 }
 
 func (c *client) listDNS(ctx context.Context, zoneID string) ([]dnsRecord, error) {
-	raw, err := c.do(ctx, http.MethodGet, "/zones/"+zoneID+"/dns_records?per_page=500", nil)
-	if err != nil {
-		return nil, err
+	records := []dnsRecord{}
+	for page := 1; ; page++ {
+		path := fmt.Sprintf("/zones/%s/dns_records?per_page=500&page=%d", zoneID, page)
+		raw, err := c.do(ctx, http.MethodGet, path, nil)
+		if err != nil {
+			return nil, err
+		}
+		var batch []dnsRecord
+		if err := json.Unmarshal(raw, &batch); err != nil {
+			return nil, err
+		}
+		records = append(records, batch...)
+		if len(batch) < 500 {
+			return records, nil
+		}
 	}
-	var records []dnsRecord
-	if err := json.Unmarshal(raw, &records); err != nil {
-		return nil, err
-	}
-	return records, nil
 }
 
 func (c *client) createDNS(ctx context.Context, zoneID string, record dnsRecord) (dnsRecord, error) {
@@ -178,6 +182,13 @@ type ruleset struct {
 	Rules []map[string]any `json:"rules"`
 }
 
+func (r ruleset) kind() string {
+	if r.Kind == "" {
+		return "root"
+	}
+	return r.Kind
+}
+
 func (c *client) entrypoint(ctx context.Context, zoneID, phase string) (ruleset, bool, error) {
 	raw, err := c.do(ctx, http.MethodGet, "/zones/"+zoneID+"/rulesets/phases/"+phase+"/entrypoint", nil)
 	if err != nil {
@@ -194,26 +205,71 @@ func (c *client) entrypoint(ctx context.Context, zoneID, phase string) (ruleset,
 	return set, true, nil
 }
 
-func (c *client) putEntrypoint(ctx context.Context, zoneID, phase, name string, rules []map[string]any) error {
+func (c *client) putEntrypoint(ctx context.Context, zoneID, phase, name, kind string, rules []map[string]any, exists bool) error {
 	body := map[string]any{
 		"name":  name,
-		"kind":  "root",
+		"kind":  kind,
 		"phase": phase,
 		"rules": rules,
 	}
-	_, err := c.do(ctx, http.MethodPut, "/zones/"+zoneID+"/rulesets/phases/"+phase+"/entrypoint", body)
+	entrypointPath := "/zones/" + zoneID + "/rulesets/phases/" + phase + "/entrypoint"
+	if exists {
+		_, err := c.do(ctx, http.MethodPut, entrypointPath, body)
+		if err == nil {
+			return nil
+		}
+		if !isMissing(err) {
+			return err
+		}
+		_, err = c.do(ctx, http.MethodPost, "/zones/"+zoneID+"/rulesets", body)
+		return err
+	}
+	_, err := c.do(ctx, http.MethodPost, "/zones/"+zoneID+"/rulesets", body)
 	if err == nil {
 		return nil
 	}
-	var apiErr *apiError
-	if !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
+	if !isAlreadyExists(err) {
 		return err
 	}
-	_, err = c.do(ctx, http.MethodPost, "/zones/"+zoneID+"/rulesets", body)
+	_, err = c.do(ctx, http.MethodPut, entrypointPath, body)
 	return err
+}
+
+func errorMessage(err error) string {
+	var apiErr *apiError
+	if !errors.As(err, &apiErr) {
+		return err.Error()
+	}
+	messages := make([]string, 0, len(apiErr.Errors))
+	for _, item := range apiErr.Errors {
+		message, _ := item["message"].(string)
+		messages = append(messages, message)
+	}
+	return strings.Join(messages, " ")
+}
+
+func isMissing(err error) bool {
+	if apiErr, ok := err.(*apiError); ok && apiErr.Status == http.StatusNotFound {
+		return true
+	}
+	message := strings.ToLower(errorMessage(err))
+	return strings.Contains(message, "not found") || strings.Contains(message, "does not exist")
+}
+
+func isAlreadyExists(err error) bool {
+	message := strings.ToLower(errorMessage(err))
+	return strings.Contains(message, "already exists")
 }
 
 func (c *client) setBotFightMode(ctx context.Context, zoneID string, enabled bool) error {
 	_, err := c.do(ctx, http.MethodPut, "/zones/"+zoneID+"/bot_management", map[string]any{"fight_mode": enabled})
 	return err
+}
+
+func isValidationError(err error) bool {
+	var apiErr *apiError
+	if !errors.As(err, &apiErr) {
+		return false
+	}
+	return apiErr.Status == http.StatusBadRequest
 }

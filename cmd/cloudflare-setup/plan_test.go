@@ -1,6 +1,13 @@
 package main
 
-import "testing"
+import (
+	"net"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
 
 func TestPlanDNSCreatesMissingRecord(t *testing.T) {
 	actions := planDNS(nil, []dnsTarget{{Type: "A", Name: "@", Content: "1.2.3.4", Proxied: true}})
@@ -31,7 +38,7 @@ func TestPlanDNSUpdatesProxiedFlag(t *testing.T) {
 	}
 }
 
-func TestPlanDNSReplacesConflictingType(t *testing.T) {
+func TestPlanDNSReplacesCnameConflict(t *testing.T) {
 	existing := []dnsRecord{{ID: "9", Type: "CNAME", Name: "www", Content: "creatorbe.com"}}
 	actions := planDNS(existing, []dnsTarget{{Type: "A", Name: "www", Content: "1.2.3.4", Proxied: true}})
 	if actions[0].Kind != dnsReplace {
@@ -42,23 +49,41 @@ func TestPlanDNSReplacesConflictingType(t *testing.T) {
 	}
 }
 
-func TestPlanDNSLeavesTextRecordsAlone(t *testing.T) {
+func TestPlanDNSKeepsTextAndMxRecords(t *testing.T) {
+	priority := 0
 	existing := []dnsRecord{
 		{ID: "t1", Type: "TXT", Name: "@", Content: "v=spf1 +mx ~all"},
 		{ID: "t2", Type: "TXT", Name: "_dmarc", Content: "v=DMARC1; p=none;"},
+		{ID: "m1", Type: "MX", Name: "@", Content: "creatorbe.com", Priority: &priority},
 	}
 	targets := []dnsTarget{
 		{Type: "A", Name: "@", Content: "1.2.3.4", Proxied: true},
-		{Type: "A", Name: "www", Content: "1.2.3.4", Proxied: true},
+		{Type: "MX", Name: "@", Content: "mail.creatorbe.com", Priority: 10},
 	}
 	actions := planDNS(existing, targets)
 	for _, action := range actions {
 		if action.Type == "TXT" {
 			t.Fatalf("record TXT tidak boleh disentuh: %s", action)
 		}
+		if action.Kind == dnsReplace {
+			t.Fatalf("TXT atau MX tidak boleh dianggap konflik: %s", action)
+		}
 	}
 	if len(actions) != 2 {
 		t.Fatalf("harus ada 2 aksi, dapat %d", len(actions))
+	}
+}
+
+func TestPlanDNSDoesNotDeleteApexForMx(t *testing.T) {
+	existing := []dnsRecord{{ID: "a1", Type: "A", Name: "@", Content: "1.2.3.4", Proxied: true}}
+	targets := []dnsTarget{
+		{Type: "A", Name: "@", Content: "1.2.3.4", Proxied: true},
+		{Type: "MX", Name: "@", Content: "mail.creatorbe.com", Priority: 10},
+	}
+	for _, action := range planDNS(existing, targets) {
+		if action.Type == "MX" && action.Kind == dnsReplace {
+			t.Fatalf("record A apex tidak boleh dihapus demi MX: %s", action)
+		}
 	}
 }
 
@@ -71,7 +96,7 @@ func TestPlanDNSComparesMxPriority(t *testing.T) {
 	}
 }
 
-func TestPlanPhaseKeepsForeignRules(t *testing.T) {
+func TestPlanPhaseKeepsForeignRulesFirst(t *testing.T) {
 	existing := []map[string]any{
 		{"ref": "milik-pemilik", "action": "block", "expression": "ip.src eq 1.1.1.1"},
 		{"ref": "cb-https", "action": "redirect", "expression": "lama"},
@@ -88,12 +113,13 @@ func TestPlanPhaseKeepsForeignRules(t *testing.T) {
 	if len(merged) != 3 {
 		t.Fatalf("gabungan harus memuat 3 aturan, dapat %d", len(merged))
 	}
+	if ref, _ := merged[0]["ref"].(string); ref != "milik-pemilik" {
+		t.Fatalf("urutan aturan pemilik harus tetap di depan, dapat %q", ref)
+	}
 	for _, rule := range merged {
 		ref, _ := rule["ref"].(string)
-		if ref == "cb-https" {
-			if rule["expression"] == "lama" {
-				t.Fatal("aturan terkelola harus diganti dengan definisi baru")
-			}
+		if ref == "cb-https" && rule["expression"] == "lama" {
+			t.Fatal("aturan terkelola harus diganti dengan definisi baru")
 		}
 	}
 }
@@ -123,8 +149,8 @@ func TestRuleTargetsCoverAllPhases(t *testing.T) {
 func TestMergedWithAlternativeSwapsParameters(t *testing.T) {
 	specs := ruleTargets("creatorbe.com")
 	plan := planPhase("http_request_firewall_custom", nil, specs)
-	if plan.alternativeCount() != 2 {
-		t.Fatalf("fase WAF punya 2 bentuk alternatif, dapat %d", plan.alternativeCount())
+	if plan.alternativeCount() != 3 {
+		t.Fatalf("fase WAF punya 3 bentuk alternatif, dapat %d", plan.alternativeCount())
 	}
 	merged := plan.mergedWithAlternative(0)
 	skipRules := 0
@@ -138,11 +164,11 @@ func TestMergedWithAlternativeSwapsParameters(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s: action_parameters harus map", ref)
 		}
-		if _, has := parameters["phases"]; has {
-			t.Fatalf("%s: bentuk alternatif pertama tidak boleh memuat phases", ref)
+		if _, has := parameters["phases"]; !has {
+			t.Fatalf("%s: bentuk alternatif pertama harus tetap memuat phases", ref)
 		}
 		if _, has := parameters["products"]; !has {
-			t.Fatalf("%s: bentuk alternatif pertama harus memuat products", ref)
+			t.Fatalf("%s: bentuk alternatif pertama harus tetap memuat products", ref)
 		}
 	}
 	if skipRules != 2 {
@@ -152,47 +178,118 @@ func TestMergedWithAlternativeSwapsParameters(t *testing.T) {
 
 func TestCidrToRegex(t *testing.T) {
 	cases := map[string]string{
-		"173.245.48.0/20": `^173\.245\.(4[8-9]|5[0-9]|6[0-3])\.[0-9]{1,3}`,
-		"104.16.0.0/13":   `^104\.(1[6-9]|2[0-3])\.[0-9]{1,3}\.[0-9]{1,3}`,
-		"131.0.72.0/22":   `^131\.0\.(7[2-5])\.[0-9]{1,3}`,
-		"103.21.244.0/22": `^103\.21\.(24[4-7])\.[0-9]{1,3}`,
+		"173.245.48.0/20": `^173\.245\.(4[8-9]|5[0-9]|6[0-3])\.[0-9]{1,3}$`,
+		"104.16.0.0/13":   `^104\.(1[6-9]|2[0-3])\.[0-9]{1,3}\.[0-9]{1,3}$`,
+		"131.0.72.0/22":   `^131\.0\.(7[2-5])\.[0-9]{1,3}$`,
+		"103.21.244.0/22": `^103\.21\.(24[4-7])\.[0-9]{1,3}$`,
+		"103.31.4.0/22":   `^103\.31\.([4-7])\.[0-9]{1,3}$`,
 	}
 	for cidr, want := range cases {
-		got, err := cidrToRegex(cidr)
+		got, err := cidrPattern(cidr)
 		if err != nil {
 			t.Fatalf("%s: %v", cidr, err)
 		}
-		if got != want {
-			t.Fatalf("%s: dapat %q, harap %q", cidr, got, want)
+		if "^"+got+"$" != want {
+			t.Fatalf("%s: dapat %q, harap %q", cidr, "^"+got+"$", want)
 		}
 	}
 }
 
-func TestOriginLockBlockKeepsHostScope(t *testing.T) {
+func TestAllowListRegexMatchesCloudflareAddresses(t *testing.T) {
+	cidrs := []string{
+		"173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22",
+		"141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20",
+		"197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13",
+		"104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+	}
+	regex, err := allowListRegex(cidrs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pattern, err := regexp.Compile(regex)
+	if err != nil {
+		t.Fatalf("regex tidak valid: %v (%s)", err, regex)
+	}
+	for _, cidr := range cidrs {
+		_, network, err := net.ParseCIDR(cidr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		addresses := []net.IP{network.IP}
+		host := network.IP.To4()
+		host[len(host)-1] |= 1
+		addresses = append(addresses, net.IPv4(host[0], host[1], host[2], host[3]))
+		for _, address := range addresses {
+			if !pattern.MatchString(address.String()) {
+				t.Fatalf("alamat Cloudflare %s dari %s tidak cocok dengan %s", address, cidr, regex)
+			}
+		}
+	}
+	for _, address := range []string{"8.8.8.8", "1.1.1.1", "192.168.1.1", "203.0.113.5", "103.31.8.1"} {
+		if pattern.MatchString(address) {
+			t.Fatalf("alamat non Cloudflare %s ikut cocok dengan %s", address, regex)
+		}
+	}
+}
+
+func TestOriginLockBlockHasSingleNegatedCondition(t *testing.T) {
 	block, err := originLockBlock("creatorbe.com", []string{"173.245.48.0/20", "103.21.244.0/22"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !contains(block, "RewriteCond %{HTTP_HOST} ^(www\\.)?creatorbe\\.com$ [NC]") {
+	if !strings.Contains(block, "RewriteCond %{HTTP_HOST} ^(www\\.)?creatorbe\\.com$ [NC]") {
 		t.Fatalf("blok harus membatasi host apex dan www:\n%s", block)
 	}
-	if !contains(block, "RewriteRule ^ - [F,L]") {
+	if !strings.Contains(block, "RewriteRule ^ - [F,L]") {
 		t.Fatalf("blok harus menolak request:\n%s", block)
 	}
-	if !contains(block, "!^173\\.245\\.") {
-		t.Fatalf("blok harus memuat pola IP Cloudflare:\n%s", block)
+	if strings.Contains(block, "[OR]") {
+		t.Fatalf("blok tidak boleh memakai rantai OR pada kondisi negasi:\n%s", block)
+	}
+	negated := strings.Count(block, "RewriteCond %{REMOTE_ADDR}")
+	if negated != 1 {
+		t.Fatalf("harus ada tepat satu kondisi IP, dapat %d:\n%s", negated, block)
+	}
+	if !strings.Contains(block, "!^(?:173\\.245\\.") {
+		t.Fatalf("kondisi IP harus menegasikan satu pola gabungan:\n%s", block)
 	}
 }
 
-func contains(haystack, needle string) bool {
-	return len(haystack) >= len(needle) && indexOf(haystack, needle) >= 0
+func TestLoadTokenReadsEnvFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "cloudflare.env")
+	content := "# komentar\nCLOUDFLARE_API_TOKEN=abc123\nOTHER=xyz\n"
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	token, err := loadToken(options{tokenFile: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if token != "abc123" {
+		t.Fatalf("token dapat %q", token)
+	}
 }
 
-func indexOf(haystack, needle string) int {
-	for i := 0; i+len(needle) <= len(haystack); i++ {
-		if haystack[i:i+len(needle)] == needle {
-			return i
-		}
+func TestLoadTokenKeepsValueWithEquals(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "cloudflare.env")
+	content := "CLOUDFLARE_API_TOKEN=\"a=b=c\"\n"
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	return -1
+	token, err := loadToken(options{tokenFile: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if token != "a=b=c" {
+		t.Fatalf("token dapat %q", token)
+	}
+}
+
+func TestLoadTokenFailsWhenMissing(t *testing.T) {
+	_, err := loadToken(options{tokenFile: filepath.Join(t.TempDir(), "tidak-ada.env")})
+	if err == nil {
+		t.Fatal("harus gagal saat berkas token tidak ada")
+	}
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -31,25 +32,24 @@ func newVerifier() *verifier {
 	}
 }
 
-func (v *verifier) fetch(ctx context.Context, method, target string) (*http.Response, string, error) {
-	request, err := http.NewRequestWithContext(ctx, method, target, nil)
+func (v *verifier) fetch(ctx context.Context, target string) (*http.Response, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	request.Header.Set("User-Agent", "creatorbe-cloudflare-setup/1.0")
 	response, err := v.client.Do(request)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	defer response.Body.Close()
-	body := make([]byte, 4096)
-	count, _ := response.Body.Read(body)
-	return response, string(body[:count]), nil
+	_, _ = io.Copy(io.Discard, response.Body)
+	response.Body.Close()
+	return response, nil
 }
 
 func (v *verifier) checkStatus(ctx context.Context, name, target string, wantStatus int, wantLocation string) checkResult {
 	result := checkResult{Name: name, Target: target, Expected: fmt.Sprintf("%d", wantStatus)}
-	response, _, err := v.fetch(ctx, http.MethodGet, target)
+	response, err := v.fetch(ctx, target)
 	if err != nil {
 		result.Actual = "error: " + err.Error()
 		return result
@@ -69,9 +69,30 @@ func (v *verifier) checkStatus(ctx context.Context, name, target string, wantSta
 	return result
 }
 
+func (v *verifier) checkStatusAny(ctx context.Context, name, target string, wantStatus []int) checkResult {
+	expected := []string{}
+	for _, status := range wantStatus {
+		expected = append(expected, fmt.Sprintf("%d", status))
+	}
+	result := checkResult{Name: name, Target: target, Expected: strings.Join(expected, " atau ")}
+	response, err := v.fetch(ctx, target)
+	if err != nil {
+		result.Actual = "error: " + err.Error()
+		return result
+	}
+	result.Actual = fmt.Sprintf("%d", response.StatusCode)
+	for _, status := range wantStatus {
+		if response.StatusCode == status {
+			result.OK = true
+			return result
+		}
+	}
+	return result
+}
+
 func (v *verifier) checkHeader(ctx context.Context, name, target, header string) checkResult {
 	result := checkResult{Name: name, Target: target, Expected: "header " + header + " ada"}
-	response, _, err := v.fetch(ctx, http.MethodGet, target)
+	response, err := v.fetch(ctx, target)
 	if err != nil {
 		result.Actual = "error: " + err.Error()
 		return result
@@ -86,7 +107,7 @@ func (v *verifier) checkHeader(ctx context.Context, name, target, header string)
 
 func (v *verifier) checkContentType(ctx context.Context, name, target, wantType string) checkResult {
 	result := checkResult{Name: name, Target: target, Expected: wantType}
-	response, _, err := v.fetch(ctx, http.MethodGet, target)
+	response, err := v.fetch(ctx, target)
 	if err != nil {
 		result.Actual = "error: " + err.Error()
 		return result
@@ -112,8 +133,8 @@ func verifySite(ctx context.Context, zone string) []checkResult {
 		v.checkContentType(ctx, "sitemap bertipe xml", "https://"+zone+"/sitemap.xml", "xml"),
 		v.checkStatus(ctx, "robots.txt", "https://"+zone+"/robots.txt", http.StatusOK, ""),
 		v.checkStatus(ctx, "terminal.php", "https://"+zone+"/terminal.php", http.StatusOK, ""),
-		v.checkStatus(ctx, "cpanel", "https://cpanel."+zone+"/", http.StatusOK, ""),
-		v.checkStatus(ctx, "webmail", "https://webmail."+zone+"/", http.StatusOK, ""),
+		v.checkStatusAny(ctx, "cpanel", "https://cpanel."+zone+"/", []int{http.StatusOK, http.StatusMovedPermanently, http.StatusFound}),
+		v.checkStatusAny(ctx, "webmail", "https://webmail."+zone+"/", []int{http.StatusOK, http.StatusMovedPermanently, http.StatusFound}),
 	}
 	return results
 }

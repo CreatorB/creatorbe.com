@@ -54,19 +54,35 @@ func octetRangePattern(low, high int) string {
 		if decade*10+9 < end {
 			end = decade*10 + 9
 		}
+		prefix := ""
+		if decade > 0 {
+			prefix = strconv.Itoa(decade)
+		}
 		switch {
 		case start == decade*10 && end == decade*10+9:
-			patterns = append(patterns, fmt.Sprintf("%d[0-9]", decade))
+			if prefix == "" {
+				patterns = append(patterns, "[0-9]")
+			} else {
+				patterns = append(patterns, prefix+"[0-9]")
+			}
 		case start%10 == end%10:
-			patterns = append(patterns, fmt.Sprintf("%d%d", decade, start%10))
+			if prefix == "" {
+				patterns = append(patterns, strconv.Itoa(start%10))
+			} else {
+				patterns = append(patterns, prefix+strconv.Itoa(start%10))
+			}
 		default:
-			patterns = append(patterns, fmt.Sprintf("%d[%d-%d]", decade, start%10, end%10))
+			if prefix == "" {
+				patterns = append(patterns, fmt.Sprintf("[%d-%d]", start%10, end%10))
+			} else {
+				patterns = append(patterns, fmt.Sprintf("%s[%d-%d]", prefix, start%10, end%10))
+			}
 		}
 	}
 	return strings.Join(patterns, "|")
 }
 
-func cidrToRegex(cidr string) (string, error) {
+func cidrPattern(cidr string) (string, error) {
 	_, network, err := net.ParseCIDR(cidr)
 	if err != nil {
 		return "", err
@@ -96,23 +112,29 @@ func cidrToRegex(cidr string) (string, error) {
 			parts = append(parts, "("+octetRangePattern(low, highValue)+")")
 		}
 	}
-	return "^" + strings.Join(parts, "\\."), nil
+	return strings.Join(parts, "\\."), nil
 }
 
-func originLockBlock(zone string, cidrs []string) (string, error) {
-	conditions := []string{}
+func allowListRegex(cidrs []string) (string, error) {
+	if len(cidrs) == 0 {
+		return "", errors.New("daftar IP Cloudflare kosong")
+	}
+	parts := []string{}
 	for _, cidr := range cidrs {
-		pattern, err := cidrToRegex(cidr)
+		pattern, err := cidrPattern(cidr)
 		if err != nil {
 			return "", err
 		}
-		conditions = append(conditions, "RewriteCond %{REMOTE_ADDR} !"+pattern+" [OR]")
+		parts = append(parts, pattern)
 	}
-	if len(conditions) == 0 {
-		return "", fmt.Errorf("daftar IP Cloudflare kosong")
+	return "^(?:" + strings.Join(parts, "|") + ")$", nil
+}
+
+func originLockBlock(zone string, cidrs []string) (string, error) {
+	regex, err := allowListRegex(cidrs)
+	if err != nil {
+		return "", err
 	}
-	last := conditions[len(conditions)-1]
-	conditions[len(conditions)-1] = strings.TrimSuffix(last, " [OR]")
 	host := strings.ReplaceAll(zone, ".", "\\.")
 	var builder strings.Builder
 	builder.WriteString("# BEGIN h4ck-cloudflare-origin\n")
@@ -120,9 +142,7 @@ func originLockBlock(zone string, cidrs []string) (string, error) {
 	builder.WriteString("# Backup .htaccess sebelum menempel blok ini.\n")
 	builder.WriteString("RewriteEngine On\n")
 	builder.WriteString("RewriteCond %{HTTP_HOST} ^(www\\.)?" + host + "$ [NC]\n")
-	for _, condition := range conditions {
-		builder.WriteString(condition + "\n")
-	}
+	builder.WriteString("RewriteCond %{REMOTE_ADDR} \"!" + regex + "\" [NC]\n")
 	builder.WriteString("RewriteRule ^ - [F,L]\n")
 	builder.WriteString("# END h4ck-cloudflare-origin\n")
 	return builder.String(), nil

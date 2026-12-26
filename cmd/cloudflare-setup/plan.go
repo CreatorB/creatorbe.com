@@ -30,11 +30,11 @@ func (a dnsAction) String() string {
 	case dnsKeep:
 		return fmt.Sprintf("keep %s %s -> %s", a.Type, a.Name, a.To.Content)
 	case dnsCreate:
-		return fmt.Sprintf("create %s %s -> %s (proxied=%t)", a.Type, a.Name, a.To.Content, a.To.Proxied)
+		return fmt.Sprintf("create %s %s -> %s (proxied=%t) [%s]", a.Type, a.Name, a.To.Content, a.To.Proxied, a.Reason)
 	case dnsUpdate:
 		return fmt.Sprintf("update %s %s: %s -> %s (proxied=%t)", a.Type, a.Name, a.From, a.To.Content, a.To.Proxied)
 	case dnsReplace:
-		return fmt.Sprintf("replace %s %s: %s -> %s %s", a.Name, a.From, a.Type, a.To.Type, a.To.Content)
+		return fmt.Sprintf("replace %s %s: %s -> %s [%s]", a.Name, a.From, a.To.Type, a.To.Content, a.Reason)
 	}
 	return string(a.Kind)
 }
@@ -56,6 +56,10 @@ func sameRecord(existing dnsRecord, target dnsTarget) bool {
 	return true
 }
 
+func blocksName(existingType, targetType string) bool {
+	return existingType == "CNAME" && targetType != "CNAME"
+}
+
 func planDNS(existing []dnsRecord, targets []dnsTarget) []dnsAction {
 	byName := map[string][]dnsRecord{}
 	for _, record := range existing {
@@ -74,7 +78,7 @@ func planDNS(existing []dnsRecord, targets []dnsTarget) []dnsAction {
 				found = true
 				continue
 			}
-			if !hasConflict {
+			if !hasConflict && blocksName(candidate.Type, target.Type) {
 				conflict = candidate
 				hasConflict = true
 			}
@@ -96,7 +100,7 @@ func planDNS(existing []dnsRecord, targets []dnsTarget) []dnsAction {
 			actions = append(actions, dnsAction{
 				Kind: dnsReplace, Type: target.Type, Name: target.Name,
 				From: fmt.Sprintf("%s %s", conflict.Type, conflict.Content),
-				To:   target, Reason: "tipe record berbeda pada nama yang sama",
+				To:   target, Reason: "CNAME menghalangi record dengan tipe lain",
 				ConflictID: conflict.ID,
 			})
 		default:
@@ -113,11 +117,10 @@ func planDNS(existing []dnsRecord, targets []dnsTarget) []dnsAction {
 }
 
 type phasePlan struct {
-	Phase    string
-	Existing []map[string]any
-	Foreign  []map[string]any
-	Managed  []map[string]any
-	Specs    []ruleSpec
+	Phase   string
+	Foreign []map[string]any
+	Managed []map[string]any
+	Specs   []ruleSpec
 }
 
 func planPhase(phase string, existing []map[string]any, specs []ruleSpec) phasePlan {
@@ -152,8 +155,8 @@ func ruleMap(spec ruleSpec, parameters map[string]any) map[string]any {
 
 func (p phasePlan) merged() []map[string]any {
 	merged := make([]map[string]any, 0, len(p.Foreign)+len(p.Managed))
-	merged = append(merged, p.Managed...)
 	merged = append(merged, p.Foreign...)
+	merged = append(merged, p.Managed...)
 	return merged
 }
 
@@ -167,8 +170,8 @@ func (p phasePlan) mergedWithAlternative(index int) []map[string]any {
 		managed = append(managed, ruleMap(spec, parameters))
 	}
 	merged := make([]map[string]any, 0, len(p.Foreign)+len(managed))
-	merged = append(merged, managed...)
 	merged = append(merged, p.Foreign...)
+	merged = append(merged, managed...)
 	return merged
 }
 

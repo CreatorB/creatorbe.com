@@ -49,17 +49,36 @@ func zoneSettingTargets() []zoneSetting {
 	}
 }
 
+var skipPhases = []string{
+	"http_request_firewall_managed",
+	"http_ratelimit",
+}
+
+var skipProducts = []string{
+	"bic", "hot", "rateLimit", "securityLevel", "uaBlock", "waf", "zoneLockdown",
+}
+
 func skipParameters() map[string]any {
 	return map[string]any{
-		"phases": []string{
-			"http_request_firewall_managed",
-			"http_request_sbfm",
-			"http_ratelimit",
-		},
-		"products": []string{
-			"bic", "hot", "rateLimit", "securityLevel", "uaBlock", "waf", "zoneLockdown",
-		},
+		"phases":   skipPhases,
+		"products": skipProducts,
 	}
+}
+
+func skipParametersFull() map[string]any {
+	return map[string]any{
+		"phases":   skipPhases,
+		"products": skipProducts,
+		"ruleset":  "current",
+	}
+}
+
+func skipParametersProducts() map[string]any {
+	return map[string]any{"products": skipProducts}
+}
+
+func skipParametersCurrent() map[string]any {
+	return map[string]any{"ruleset": "current"}
 }
 
 func ruleTargets(zone string) []ruleSpec {
@@ -124,8 +143,9 @@ func ruleTargets(zone string) []ruleSpec {
 			Action:           "skip",
 			ActionParameters: skipParameters(),
 			Alternatives: []map[string]any{
-				{"products": []string{"bic", "hot", "rateLimit", "securityLevel", "uaBlock", "waf", "zoneLockdown"}},
-				{"ruleset": "current"},
+				skipParametersFull(),
+				skipParametersProducts(),
+				skipParametersCurrent(),
 			},
 		},
 		{
@@ -137,8 +157,9 @@ func ruleTargets(zone string) []ruleSpec {
 			Action:           "skip",
 			ActionParameters: skipParameters(),
 			Alternatives: []map[string]any{
-				{"products": []string{"bic", "hot", "rateLimit", "securityLevel", "uaBlock", "waf", "zoneLockdown"}},
-				{"ruleset": "current"},
+				skipParametersFull(),
+				skipParametersProducts(),
+				skipParametersCurrent(),
 			},
 		},
 		{
