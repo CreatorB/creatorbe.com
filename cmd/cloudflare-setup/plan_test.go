@@ -215,8 +215,9 @@ func TestAllowListRegexMatchesCloudflareAddresses(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		addresses := []net.IP{network.IP}
-		host := network.IP.To4()
+		first := append(net.IP(nil), network.IP.To4()...)
+		addresses := []net.IP{net.IPv4(first[0], first[1], first[2], first[3])}
+		host := append(net.IP(nil), first...)
 		host[len(host)-1] |= 1
 		addresses = append(addresses, net.IPv4(host[0], host[1], host[2], host[3]))
 		for _, address := range addresses {
@@ -324,6 +325,62 @@ func parseLockConditions(t *testing.T, block string) (string, string) {
 		t.Fatalf("blok tidak lengkap:\n%s", block)
 	}
 	return hostPattern, ipPattern
+}
+
+func TestPlanPhasePutsSkipRulesFirst(t *testing.T) {
+	existing := []map[string]any{
+		{"ref": "milik-pemilik", "action": "block", "expression": "ip.src eq 1.1.1.1"},
+	}
+	specs := ruleTargets("creatorbe.com")
+	plan := planPhase("http_request_firewall_custom", existing, specs)
+	merged := plan.merged()
+	if len(merged) != 4 {
+		t.Fatalf("fase WAF harus punya 4 aturan, dapat %d", len(merged))
+	}
+	if ref, _ := merged[0]["ref"].(string); ref != "cb-terminal-skip" {
+		t.Fatalf("aturan skip harus paling depan, dapat %q", ref)
+	}
+	if ref, _ := merged[1]["ref"].(string); ref != "cb-bot-skip" {
+		t.Fatalf("aturan skip kedua harus sebelum aturan pemilik, dapat %q", ref)
+	}
+	if ref, _ := merged[2]["ref"].(string); ref != "milik-pemilik" {
+		t.Fatalf("aturan pemilik harus setelah aturan skip, dapat %q", ref)
+	}
+	if ref, _ := merged[3]["ref"].(string); ref != "cb-seo-ua-block" {
+		t.Fatalf("aturan block harus paling akhir, dapat %q", ref)
+	}
+}
+
+func TestPlanDNSClaimsConflictOnlyOnce(t *testing.T) {
+	existing := []dnsRecord{{ID: "c1", Type: "CNAME", Name: "@", Content: "creatorbe.com"}}
+	targets := []dnsTarget{
+		{Type: "A", Name: "@", Content: "1.2.3.4", Proxied: true},
+		{Type: "MX", Name: "@", Content: "mail.creatorbe.com", Priority: 10},
+	}
+	actions := planDNS(existing, targets)
+	replaces := 0
+	for _, action := range actions {
+		if action.Kind == dnsReplace {
+			replaces++
+		}
+	}
+	if replaces != 1 {
+		t.Fatalf("hanya satu aksi replace yang boleh memakai record konflik, dapat %d", replaces)
+	}
+}
+
+func TestDuplicateRecordsAreReported(t *testing.T) {
+	existing := []dnsRecord{
+		{ID: "1", Type: "A", Name: "@", Content: "1.2.3.4"},
+		{ID: "2", Type: "A", Name: "@", Content: "5.6.7.8"},
+	}
+	notes := duplicateRecords(existing)
+	if len(notes) != 1 {
+		t.Fatalf("harus ada 1 catatan duplikat, dapat %d", len(notes))
+	}
+	if !strings.Contains(notes[0], "2 record A @") {
+		t.Fatalf("catatan duplikat kurang jelas: %s", notes[0])
+	}
 }
 
 func TestLoadTokenReadsEnvFile(t *testing.T) {

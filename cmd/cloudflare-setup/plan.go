@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"sort"
+	"strings"
 )
 
 type dnsActionKind string
@@ -65,6 +66,7 @@ func planDNS(existing []dnsRecord, targets []dnsTarget) []dnsAction {
 	for _, record := range existing {
 		byName[record.Name] = append(byName[record.Name], record)
 	}
+	claimed := map[string]bool{}
 	actions := []dnsAction{}
 	for _, target := range targets {
 		candidates := byName[target.Name]
@@ -78,7 +80,7 @@ func planDNS(existing []dnsRecord, targets []dnsTarget) []dnsAction {
 				found = true
 				continue
 			}
-			if !hasConflict && blocksName(candidate.Type, target.Type) {
+			if !hasConflict && blocksName(candidate.Type, target.Type) && !claimed[candidate.ID] {
 				conflict = candidate
 				hasConflict = true
 			}
@@ -97,6 +99,7 @@ func planDNS(existing []dnsRecord, targets []dnsTarget) []dnsAction {
 				RecordID: match.ID,
 			})
 		case hasConflict:
+			claimed[conflict.ID] = true
 			actions = append(actions, dnsAction{
 				Kind: dnsReplace, Type: target.Type, Name: target.Name,
 				From: fmt.Sprintf("%s %s", conflict.Type, conflict.Content),
@@ -116,11 +119,28 @@ func planDNS(existing []dnsRecord, targets []dnsTarget) []dnsAction {
 	return actions
 }
 
+func duplicateRecords(existing []dnsRecord) []string {
+	counts := map[string]int{}
+	for _, record := range existing {
+		counts[record.Type+"|"+record.Name]++
+	}
+	notes := []string{}
+	for key, count := range counts {
+		if count > 1 {
+			parts := strings.SplitN(key, "|", 2)
+			notes = append(notes, fmt.Sprintf("%d record %s %s; hanya record pertama yang ikut diperbarui", count, parts[0], parts[1]))
+		}
+	}
+	sort.Strings(notes)
+	return notes
+}
+
 type phasePlan struct {
-	Phase   string
-	Foreign []map[string]any
-	Managed []map[string]any
-	Specs   []ruleSpec
+	Phase       string
+	Foreign     []map[string]any
+	Managed     []map[string]any
+	ManagedSkip []map[string]any
+	Specs       []ruleSpec
 }
 
 func planPhase(phase string, existing []map[string]any, specs []ruleSpec) phasePlan {
@@ -137,6 +157,10 @@ func planPhase(phase string, existing []map[string]any, specs []ruleSpec) phaseP
 			continue
 		}
 		plan.Specs = append(plan.Specs, spec)
+		if spec.Action == "skip" {
+			plan.ManagedSkip = append(plan.ManagedSkip, ruleMap(spec, spec.ActionParameters))
+			continue
+		}
 		plan.Managed = append(plan.Managed, ruleMap(spec, spec.ActionParameters))
 	}
 	return plan
@@ -154,7 +178,8 @@ func ruleMap(spec ruleSpec, parameters map[string]any) map[string]any {
 }
 
 func (p phasePlan) merged() []map[string]any {
-	merged := make([]map[string]any, 0, len(p.Foreign)+len(p.Managed))
+	merged := make([]map[string]any, 0, len(p.Foreign)+len(p.Managed)+len(p.ManagedSkip))
+	merged = append(merged, p.ManagedSkip...)
 	merged = append(merged, p.Foreign...)
 	merged = append(merged, p.Managed...)
 	return merged
@@ -162,14 +187,20 @@ func (p phasePlan) merged() []map[string]any {
 
 func (p phasePlan) mergedWithAlternative(index int) []map[string]any {
 	managed := make([]map[string]any, 0, len(p.Specs))
+	skip := make([]map[string]any, 0, len(p.Specs))
 	for _, spec := range p.Specs {
 		parameters := spec.ActionParameters
 		if index < len(spec.Alternatives) {
 			parameters = spec.Alternatives[index]
 		}
+		if spec.Action == "skip" {
+			skip = append(skip, ruleMap(spec, parameters))
+			continue
+		}
 		managed = append(managed, ruleMap(spec, parameters))
 	}
-	merged := make([]map[string]any, 0, len(p.Foreign)+len(managed))
+	merged := make([]map[string]any, 0, len(p.Foreign)+len(managed)+len(skip))
+	merged = append(merged, skip...)
 	merged = append(merged, p.Foreign...)
 	merged = append(merged, managed...)
 	return merged

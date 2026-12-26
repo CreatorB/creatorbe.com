@@ -211,6 +211,69 @@ func TestClientReportsApiError(t *testing.T) {
 	}
 }
 
+func TestClientPutEntrypointFallsBackToPutWhenAlreadyExists(t *testing.T) {
+	api, requests := withTestServer(t, func(captured capturedRequest) string {
+		if captured.Method == http.MethodPost {
+			return `{"success":false,"errors":[{"code":1003,"message":"This phase already has a root ruleset"}]}`
+		}
+		return `{"success":true,"result":{"id":"rs1"}}`
+	})
+	if err := api.putEntrypoint(context.Background(), "zone1", "http_request_redirect", "nama", "root", nil, false); err != nil {
+		t.Fatal(err)
+	}
+	all := *requests
+	if len(all) != 2 {
+		t.Fatalf("harus ada 2 permintaan, dapat %d", len(all))
+	}
+	if all[1].Method != http.MethodPut {
+		t.Fatalf("permintaan kedua harus PUT, dapat %s", all[1].Method)
+	}
+}
+
+func TestClientEntrypointTreatsMissingRulesetAsAbsent(t *testing.T) {
+	api, _ := withTestServer(t, func(captured capturedRequest) string {
+		return `{"success":false,"errors":[{"code":1003,"message":"Ruleset does not exist"}]}`
+	})
+	_, found, err := api.entrypoint(context.Background(), "zone1", "http_request_firewall_custom")
+	if err != nil {
+		t.Fatalf("ruleset yang belum ada tidak boleh dianggap error: %v", err)
+	}
+	if found {
+		t.Fatal("ruleset yang belum ada harus terdeteksi belum ada")
+	}
+}
+
+func TestErrorClassification(t *testing.T) {
+	missing := &apiError{Status: 200, Errors: []map[string]any{
+		{"code": float64(1003), "message": "Ruleset does not exist"},
+	}}
+	if !isMissing(missing) {
+		t.Fatal("kode 1003 harus terdeteksi sebagai ruleset belum ada")
+	}
+	if isAlreadyExists(missing) {
+		t.Fatal("kode 1003 bukan duplikat")
+	}
+	duplicate := &apiError{Status: 200, Errors: []map[string]any{
+		{"code": float64(1003), "message": "This phase already has a root ruleset"},
+	}}
+	if !isAlreadyExists(duplicate) {
+		t.Fatal("pesan duplikat harus terdeteksi")
+	}
+	invalid := &apiError{Status: 200, Errors: []map[string]any{
+		{"code": float64(1004), "message": "Invalid expression"},
+	}}
+	if !isValidationError(invalid) {
+		t.Fatal("kode 1004 harus terdeteksi sebagai kesalahan validasi")
+	}
+	if isMissing(invalid) {
+		t.Fatal("kesalahan validasi bukan ruleset yang hilang")
+	}
+	notFound := &apiError{Status: 404, Errors: []map[string]any{}}
+	if !isMissing(notFound) {
+		t.Fatal("status 404 harus terdeteksi sebagai ruleset yang hilang")
+	}
+}
+
 func TestClientNeverSendsTokenInBody(t *testing.T) {
 	api, requests := withTestServer(t, func(captured capturedRequest) string {
 		return `{"success":true,"result":{}}`

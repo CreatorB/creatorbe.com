@@ -268,6 +268,9 @@ func stepDNS(ctx context.Context, api *client, zoneID string, opts options) step
 	}
 	targets := dnsTargets(opts.zone, opts.originIP)
 	actions := planDNS(existing, targets)
+	for _, note := range duplicateRecords(existing) {
+		report.Detail = append(report.Detail, "perhatian: "+note)
+	}
 	for _, action := range actions {
 		line := action.String()
 		switch action.Kind {

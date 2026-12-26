@@ -192,8 +192,7 @@ func (r ruleset) kind() string {
 func (c *client) entrypoint(ctx context.Context, zoneID, phase string) (ruleset, bool, error) {
 	raw, err := c.do(ctx, http.MethodGet, "/zones/"+zoneID+"/rulesets/phases/"+phase+"/entrypoint", nil)
 	if err != nil {
-		var apiErr *apiError
-		if errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound {
+		if isMissing(err) {
 			return ruleset{}, false, nil
 		}
 		return ruleset{}, false, err
@@ -248,17 +247,41 @@ func errorMessage(err error) string {
 	return strings.Join(messages, " ")
 }
 
+func errorCodes(err error) []int {
+	var apiErr *apiError
+	if !errors.As(err, &apiErr) {
+		return nil
+	}
+	codes := make([]int, 0, len(apiErr.Errors))
+	for _, item := range apiErr.Errors {
+		if code, ok := item["code"].(float64); ok {
+			codes = append(codes, int(code))
+		}
+	}
+	return codes
+}
+
 func isMissing(err error) bool {
-	if apiErr, ok := err.(*apiError); ok && apiErr.Status == http.StatusNotFound {
+	var apiErr *apiError
+	if errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound {
 		return true
 	}
+	for _, code := range errorCodes(err) {
+		if code == 1003 {
+			return true
+		}
+	}
 	message := strings.ToLower(errorMessage(err))
-	return strings.Contains(message, "not found") || strings.Contains(message, "does not exist")
+	return strings.Contains(message, "not found") ||
+		strings.Contains(message, "does not exist") ||
+		strings.Contains(message, "no ruleset")
 }
 
 func isAlreadyExists(err error) bool {
 	message := strings.ToLower(errorMessage(err))
-	return strings.Contains(message, "already exists")
+	return strings.Contains(message, "already exists") ||
+		strings.Contains(message, "already has") ||
+		strings.Contains(message, "duplicate")
 }
 
 func (c *client) setBotFightMode(ctx context.Context, zoneID string, enabled bool) error {
@@ -268,8 +291,14 @@ func (c *client) setBotFightMode(ctx context.Context, zoneID string, enabled boo
 
 func isValidationError(err error) bool {
 	var apiErr *apiError
-	if !errors.As(err, &apiErr) {
-		return false
+	if errors.As(err, &apiErr) && apiErr.Status == http.StatusBadRequest {
+		return true
 	}
-	return apiErr.Status == http.StatusBadRequest
+	for _, code := range errorCodes(err) {
+		if code == 1004 {
+			return true
+		}
+	}
+	message := strings.ToLower(errorMessage(err))
+	return strings.Contains(message, "invalid")
 }
