@@ -91,13 +91,33 @@ func (c *client) verifyToken(ctx context.Context) error {
 	return err
 }
 
-type zoneInfo struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Status      string `json:"status"`
-	Nameservers []struct {
+type nameServerList []string
+
+func (l *nameServerList) UnmarshalJSON(data []byte) error {
+	var objects []struct {
 		Name string `json:"name"`
-	} `json:"name_servers"`
+	}
+	if err := json.Unmarshal(data, &objects); err == nil {
+		names := make([]string, 0, len(objects))
+		for _, object := range objects {
+			names = append(names, object.Name)
+		}
+		*l = names
+		return nil
+	}
+	var plain []string
+	if err := json.Unmarshal(data, &plain); err != nil {
+		return err
+	}
+	*l = plain
+	return nil
+}
+
+type zoneInfo struct {
+	ID          string         `json:"id"`
+	Name        string         `json:"name"`
+	Status      string         `json:"status"`
+	Nameservers nameServerList `json:"name_servers"`
 }
 
 func (c *client) findZone(ctx context.Context, name string) (zoneInfo, error) {
@@ -119,13 +139,14 @@ func (c *client) findZone(ctx context.Context, name string) (zoneInfo, error) {
 }
 
 type dnsRecord struct {
-	ID       string `json:"id,omitempty"`
-	Type     string `json:"type"`
-	Name     string `json:"name"`
-	Content  string `json:"content"`
-	Proxied  bool   `json:"proxied"`
-	Priority *int   `json:"priority,omitempty"`
-	TTL      int    `json:"ttl,omitempty"`
+	ID       string         `json:"id,omitempty"`
+	Type     string         `json:"type"`
+	Name     string         `json:"name"`
+	Content  string         `json:"content"`
+	Proxied  bool           `json:"proxied"`
+	Priority *int           `json:"priority,omitempty"`
+	TTL      int            `json:"ttl,omitempty"`
+	Data     map[string]any `json:"data,omitempty"`
 }
 
 func (c *client) listDNS(ctx context.Context, zoneID string) ([]dnsRecord, error) {
@@ -184,7 +205,7 @@ type ruleset struct {
 
 func (r ruleset) kind() string {
 	if r.Kind == "" {
-		return "root"
+		return "zone"
 	}
 	return r.Kind
 }
@@ -205,32 +226,36 @@ func (c *client) entrypoint(ctx context.Context, zoneID, phase string) (ruleset,
 }
 
 func (c *client) putEntrypoint(ctx context.Context, zoneID, phase, name, kind string, rules []map[string]any, exists bool) error {
-	body := map[string]any{
+	createBody := map[string]any{
 		"name":  name,
 		"kind":  kind,
 		"phase": phase,
 		"rules": rules,
 	}
+	updateBody := map[string]any{
+		"name":  name,
+		"rules": rules,
+	}
 	entrypointPath := "/zones/" + zoneID + "/rulesets/phases/" + phase + "/entrypoint"
 	if exists {
-		_, err := c.do(ctx, http.MethodPut, entrypointPath, body)
+		_, err := c.do(ctx, http.MethodPut, entrypointPath, updateBody)
 		if err == nil {
 			return nil
 		}
 		if !isMissing(err) {
 			return err
 		}
-		_, err = c.do(ctx, http.MethodPost, "/zones/"+zoneID+"/rulesets", body)
+		_, err = c.do(ctx, http.MethodPost, "/zones/"+zoneID+"/rulesets", createBody)
 		return err
 	}
-	_, err := c.do(ctx, http.MethodPost, "/zones/"+zoneID+"/rulesets", body)
+	_, err := c.do(ctx, http.MethodPost, "/zones/"+zoneID+"/rulesets", createBody)
 	if err == nil {
 		return nil
 	}
 	if !isAlreadyExists(err) {
 		return err
 	}
-	_, err = c.do(ctx, http.MethodPut, entrypointPath, body)
+	_, err = c.do(ctx, http.MethodPut, entrypointPath, updateBody)
 	return err
 }
 
@@ -267,7 +292,7 @@ func isMissing(err error) bool {
 		return true
 	}
 	for _, code := range errorCodes(err) {
-		if code == 1003 {
+		if code == 1003 || code == 10003 {
 			return true
 		}
 	}

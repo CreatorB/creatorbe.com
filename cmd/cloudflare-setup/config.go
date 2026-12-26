@@ -1,11 +1,14 @@
 package main
 
+import "fmt"
+
 type dnsTarget struct {
 	Type     string
 	Name     string
 	Content  string
 	Proxied  bool
 	Priority int
+	Data     map[string]any
 }
 
 type zoneSetting struct {
@@ -24,18 +27,36 @@ type ruleSpec struct {
 }
 
 func dnsTargets(zone, originIP string) []dnsTarget {
-	return []dnsTarget{
+	targets := []dnsTarget{
 		{Type: "A", Name: "@", Content: originIP, Proxied: true},
 		{Type: "A", Name: "www", Content: originIP, Proxied: true},
-		{Type: "A", Name: "mail", Content: originIP},
-		{Type: "A", Name: "cpanel", Content: originIP},
-		{Type: "A", Name: "webmail", Content: originIP},
-		{Type: "A", Name: "autodiscover", Content: originIP},
-		{Type: "A", Name: "cpcontacts", Content: originIP},
-		{Type: "A", Name: "webdisk", Content: originIP},
-		{Type: "CNAME", Name: "ftp", Content: zone},
 		{Type: "MX", Name: "@", Content: "mail." + zone, Priority: 10},
 	}
+	for _, name := range []string{
+		"mail", "ftp", "cpanel", "webmail", "webdisk", "cpcontacts",
+		"autodiscover", "autoconfig", "cpcalendars", "whm",
+	} {
+		targets = append(targets, dnsTarget{Type: "A", Name: name, Content: originIP})
+	}
+	for _, srv := range []struct {
+		name string
+		port int
+	}{
+		{"_caldav._tcp", 2079},
+		{"_carddav._tcp", 2079},
+		{"_caldavs._tcp", 2080},
+		{"_carddavs._tcp", 2080},
+	} {
+		targets = append(targets, dnsTarget{
+			Type:    "SRV",
+			Name:    srv.name,
+			Content: fmt.Sprintf("0 %d mail.%s", srv.port, zone),
+			Data: map[string]any{
+				"port": srv.port, "priority": 0, "weight": 0, "target": "mail." + zone,
+			},
+		})
+	}
+	return targets
 }
 
 func zoneSettingTargets() []zoneSetting {
@@ -84,7 +105,7 @@ func skipParametersCurrent() map[string]any {
 func ruleTargets(zone string) []ruleSpec {
 	return []ruleSpec{
 		{
-			Phase:       "http_request_redirect",
+			Phase:       "http_request_dynamic_redirect",
 			Ref:         "cb-www-apex",
 			Description: "Redirect www ke apex",
 			Expression:  `http.host eq "www.` + zone + `"`,
@@ -100,10 +121,10 @@ func ruleTargets(zone string) []ruleSpec {
 			},
 		},
 		{
-			Phase:       "http_request_redirect",
+			Phase:       "http_request_dynamic_redirect",
 			Ref:         "cb-https",
 			Description: "Paksa HTTPS",
-			Expression:  `http.scheme eq "http"`,
+			Expression:  `starts_with(lower(http.request.full_uri), "http://")`,
 			Action:      "redirect",
 			ActionParameters: map[string]any{
 				"from_value": map[string]any{
@@ -128,7 +149,7 @@ func ruleTargets(zone string) []ruleSpec {
 			Phase:       "http_request_cache_settings",
 			Ref:         "cb-cache-static",
 			Description: "Cache aset statis",
-			Expression:  `http.host eq "` + zone + `" and http.request.uri.path starts_with "/static/"`,
+			Expression:  `http.host eq "` + zone + `" and starts_with(http.request.uri.path, "/static/")`,
 			Action:      "set_cache_settings",
 			ActionParameters: map[string]any{
 				"cache":    true,
@@ -152,7 +173,7 @@ func ruleTargets(zone string) []ruleSpec {
 			Phase:       "http_request_firewall_custom",
 			Ref:         "cb-bot-skip",
 			Description: "Googlebot dan bingbot tanpa challenge",
-			Expression: `(http.user_agent contains "Googlebot" or http.user_agent contains "bingbot") ` +
+			Expression: `(lower(http.user_agent) contains "googlebot" or lower(http.user_agent) contains "bingbot") ` +
 				`and (http.request.uri.path in {"/robots.txt" "/sitemap.xml"})`,
 			Action:           "skip",
 			ActionParameters: skipParameters(),
@@ -166,7 +187,9 @@ func ruleTargets(zone string) []ruleSpec {
 			Phase:       "http_request_firewall_custom",
 			Ref:         "cb-seo-ua-block",
 			Description: "Blokir pemindai SEO pihak ketiga",
-			Expression: `(http.user_agent matches "(?i)semrush|ahrefs|mj12bot|dotbot|petalbot") ` +
+			Expression: `(lower(http.user_agent) contains "semrush" or lower(http.user_agent) contains "ahrefs" ` +
+				`or lower(http.user_agent) contains "mj12bot" or lower(http.user_agent) contains "dotbot" ` +
+				`or lower(http.user_agent) contains "petalbot") ` +
 				`and not (http.request.uri.path in {"/robots.txt" "/sitemap.xml"})`,
 			Action:           "block",
 			ActionParameters: map[string]any{},

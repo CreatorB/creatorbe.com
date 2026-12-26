@@ -108,10 +108,13 @@ func TestClientPutEntrypointPayload(t *testing.T) {
 	if captured.Path != "/zones/zone1/rulesets/phases/http_request_redirect/entrypoint" {
 		t.Fatalf("path dapat %s", captured.Path)
 	}
-	for _, want := range []string{`"kind":"root"`, `"phase":"http_request_redirect"`, `"ref":"cb-www-apex"`, `"action":"redirect"`} {
+	for _, want := range []string{`"ref":"cb-www-apex"`, `"action":"redirect"`, `"name":"nama"`} {
 		if !strings.Contains(captured.Body, want) {
 			t.Fatalf("body tidak memuat %s: %s", want, captured.Body)
 		}
+	}
+	if strings.Contains(captured.Body, `"kind"`) {
+		t.Fatalf("body update tidak boleh memuat kind: %s", captured.Body)
 	}
 }
 

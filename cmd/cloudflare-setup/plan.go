@@ -61,10 +61,23 @@ func blocksName(existingType, targetType string) bool {
 	return existingType == "CNAME" && targetType != "CNAME"
 }
 
-func planDNS(existing []dnsRecord, targets []dnsTarget) []dnsAction {
+func relativeName(name, zone string) string {
+	trimmed := strings.TrimSuffix(name, ".")
+	zone = strings.TrimSuffix(zone, ".")
+	if trimmed == zone {
+		return "@"
+	}
+	if strings.HasSuffix(trimmed, "."+zone) {
+		return strings.TrimSuffix(trimmed, "."+zone)
+	}
+	return trimmed
+}
+
+func planDNS(existing []dnsRecord, targets []dnsTarget, zone string) []dnsAction {
 	byName := map[string][]dnsRecord{}
 	for _, record := range existing {
-		byName[record.Name] = append(byName[record.Name], record)
+		relative := relativeName(record.Name, zone)
+		byName[relative] = append(byName[relative], record)
 	}
 	claimed := map[string]bool{}
 	actions := []dnsAction{}

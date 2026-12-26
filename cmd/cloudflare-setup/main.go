@@ -162,11 +162,7 @@ func run(opts options) error {
 		zone = found
 		fmt.Printf("zone %s (id %s) status %s\n", zone.Name, zone.ID, zone.Status)
 		if len(zone.Nameservers) > 0 {
-			names := []string{}
-			for _, server := range zone.Nameservers {
-				names = append(names, server.Name)
-			}
-			fmt.Println("nameserver Cloudflare: " + strings.Join(names, ", "))
+			fmt.Println("nameserver Cloudflare: " + strings.Join(zone.Nameservers, ", "))
 		}
 	}
 
@@ -240,7 +236,7 @@ func buildRecord(target dnsTarget) dnsRecord {
 	priority := target.Priority
 	record := dnsRecord{
 		Type: target.Type, Name: target.Name, Content: target.Content,
-		Proxied: target.Proxied, TTL: 1, Priority: &priority,
+		Proxied: target.Proxied, TTL: 1, Priority: &priority, Data: target.Data,
 	}
 	if target.Type != "MX" {
 		record.Priority = nil
@@ -267,7 +263,7 @@ func stepDNS(ctx context.Context, api *client, zoneID string, opts options) step
 		return report
 	}
 	targets := dnsTargets(opts.zone, opts.originIP)
-	actions := planDNS(existing, targets)
+	actions := planDNS(existing, targets, opts.zone)
 	for _, note := range duplicateRecords(existing) {
 		report.Detail = append(report.Detail, "perhatian: "+note)
 	}
@@ -370,7 +366,7 @@ func stepRules(ctx context.Context, api *client, zoneID string, opts options) st
 			report.Detail = append(report.Detail,
 				fmt.Sprintf("%s: %d aturan lain dipertahankan dan urutannya tidak diubah", phase, len(plan.Foreign)))
 		}
-		for _, rule := range plan.Managed {
+		for _, rule := range append(append([]map[string]any{}, plan.ManagedSkip...), plan.Managed...) {
 			ref, _ := rule["ref"].(string)
 			report.Detail = append(report.Detail, fmt.Sprintf("%s: %s (%s)", phase, ref, rule["action"]))
 		}

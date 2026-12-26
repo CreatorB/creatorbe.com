@@ -10,7 +10,7 @@ import (
 )
 
 func TestPlanDNSCreatesMissingRecord(t *testing.T) {
-	actions := planDNS(nil, []dnsTarget{{Type: "A", Name: "@", Content: "1.2.3.4", Proxied: true}})
+	actions := planDNS(nil, []dnsTarget{{Type: "A", Name: "@", Content: "1.2.3.4", Proxied: true}}, "creatorbe.com")
 	if len(actions) != 1 {
 		t.Fatalf("harus ada 1 aksi, dapat %d", len(actions))
 	}
@@ -21,7 +21,7 @@ func TestPlanDNSCreatesMissingRecord(t *testing.T) {
 
 func TestPlanDNSKeepsMatchingRecord(t *testing.T) {
 	existing := []dnsRecord{{ID: "1", Type: "A", Name: "@", Content: "1.2.3.4", Proxied: true}}
-	actions := planDNS(existing, []dnsTarget{{Type: "A", Name: "@", Content: "1.2.3.4", Proxied: true}})
+	actions := planDNS(existing, []dnsTarget{{Type: "A", Name: "@", Content: "1.2.3.4", Proxied: true}}, "creatorbe.com")
 	if actions[0].Kind != dnsKeep {
 		t.Fatalf("harus keep, dapat %s", actions[0].Kind)
 	}
@@ -29,7 +29,7 @@ func TestPlanDNSKeepsMatchingRecord(t *testing.T) {
 
 func TestPlanDNSUpdatesProxiedFlag(t *testing.T) {
 	existing := []dnsRecord{{ID: "1", Type: "A", Name: "@", Content: "1.2.3.4", Proxied: false}}
-	actions := planDNS(existing, []dnsTarget{{Type: "A", Name: "@", Content: "1.2.3.4", Proxied: true}})
+	actions := planDNS(existing, []dnsTarget{{Type: "A", Name: "@", Content: "1.2.3.4", Proxied: true}}, "creatorbe.com")
 	if actions[0].Kind != dnsUpdate {
 		t.Fatalf("harus update, dapat %s", actions[0].Kind)
 	}
@@ -40,7 +40,7 @@ func TestPlanDNSUpdatesProxiedFlag(t *testing.T) {
 
 func TestPlanDNSReplacesCnameConflict(t *testing.T) {
 	existing := []dnsRecord{{ID: "9", Type: "CNAME", Name: "www", Content: "creatorbe.com"}}
-	actions := planDNS(existing, []dnsTarget{{Type: "A", Name: "www", Content: "1.2.3.4", Proxied: true}})
+	actions := planDNS(existing, []dnsTarget{{Type: "A", Name: "www", Content: "1.2.3.4", Proxied: true}}, "creatorbe.com")
 	if actions[0].Kind != dnsReplace {
 		t.Fatalf("harus replace, dapat %s", actions[0].Kind)
 	}
@@ -60,7 +60,7 @@ func TestPlanDNSKeepsTextAndMxRecords(t *testing.T) {
 		{Type: "A", Name: "@", Content: "1.2.3.4", Proxied: true},
 		{Type: "MX", Name: "@", Content: "mail.creatorbe.com", Priority: 10},
 	}
-	actions := planDNS(existing, targets)
+	actions := planDNS(existing, targets, "creatorbe.com")
 	for _, action := range actions {
 		if action.Type == "TXT" {
 			t.Fatalf("record TXT tidak boleh disentuh: %s", action)
@@ -80,7 +80,7 @@ func TestPlanDNSDoesNotDeleteApexForMx(t *testing.T) {
 		{Type: "A", Name: "@", Content: "1.2.3.4", Proxied: true},
 		{Type: "MX", Name: "@", Content: "mail.creatorbe.com", Priority: 10},
 	}
-	for _, action := range planDNS(existing, targets) {
+	for _, action := range planDNS(existing, targets, "creatorbe.com") {
 		if action.Type == "MX" && action.Kind == dnsReplace {
 			t.Fatalf("record A apex tidak boleh dihapus demi MX: %s", action)
 		}
@@ -90,7 +90,7 @@ func TestPlanDNSDoesNotDeleteApexForMx(t *testing.T) {
 func TestPlanDNSComparesMxPriority(t *testing.T) {
 	priority := 0
 	existing := []dnsRecord{{ID: "m1", Type: "MX", Name: "@", Content: "creatorbe.com", Priority: &priority}}
-	actions := planDNS(existing, []dnsTarget{{Type: "MX", Name: "@", Content: "mail.creatorbe.com", Priority: 10}})
+	actions := planDNS(existing, []dnsTarget{{Type: "MX", Name: "@", Content: "mail.creatorbe.com", Priority: 10}}, "creatorbe.com")
 	if actions[0].Kind != dnsUpdate {
 		t.Fatalf("harus update, dapat %s", actions[0].Kind)
 	}
@@ -102,7 +102,7 @@ func TestPlanPhaseKeepsForeignRulesFirst(t *testing.T) {
 		{"ref": "cb-https", "action": "redirect", "expression": "lama"},
 	}
 	specs := ruleTargets("creatorbe.com")
-	plan := planPhase("http_request_redirect", existing, specs)
+	plan := planPhase("http_request_dynamic_redirect", existing, specs)
 	if len(plan.Foreign) != 1 {
 		t.Fatalf("aturan milik pemilik harus dipertahankan, dapat %d", len(plan.Foreign))
 	}
@@ -136,7 +136,7 @@ func TestRuleTargetsCoverAllPhases(t *testing.T) {
 		}
 	}
 	for _, phase := range []string{
-		"http_request_redirect",
+		"http_request_dynamic_redirect",
 		"http_request_cache_settings",
 		"http_request_firewall_custom",
 	} {
@@ -357,7 +357,7 @@ func TestPlanDNSClaimsConflictOnlyOnce(t *testing.T) {
 		{Type: "A", Name: "@", Content: "1.2.3.4", Proxied: true},
 		{Type: "MX", Name: "@", Content: "mail.creatorbe.com", Priority: 10},
 	}
-	actions := planDNS(existing, targets)
+	actions := planDNS(existing, targets, "creatorbe.com")
 	replaces := 0
 	for _, action := range actions {
 		if action.Kind == dnsReplace {
@@ -380,6 +380,40 @@ func TestDuplicateRecordsAreReported(t *testing.T) {
 	}
 	if !strings.Contains(notes[0], "2 record A @") {
 		t.Fatalf("catatan duplikat kurang jelas: %s", notes[0])
+	}
+}
+
+func TestRelativeName(t *testing.T) {
+	cases := map[string]string{
+		"creatorbe.com":              "@",
+		"www.creatorbe.com":          "www",
+		"mail.creatorbe.com":         "mail",
+		"_caldav._tcp.creatorbe.com": "_caldav._tcp",
+		"creatorbe.com.":             "@",
+		"other.example.com":          "other.example.com",
+	}
+	for input, want := range cases {
+		if got := relativeName(input, "creatorbe.com"); got != want {
+			t.Fatalf("%s -> %s, harap %s", input, got, want)
+		}
+	}
+}
+
+func TestPlanDNSMatchesFqdnRecords(t *testing.T) {
+	existing := []dnsRecord{
+		{ID: "1", Type: "A", Name: "creatorbe.com", Content: "1.2.3.4", Proxied: true},
+		{ID: "2", Type: "CNAME", Name: "www.creatorbe.com", Content: "creatorbe.com", Proxied: true},
+	}
+	targets := []dnsTarget{
+		{Type: "A", Name: "@", Content: "1.2.3.4", Proxied: true},
+		{Type: "A", Name: "www", Content: "1.2.3.4", Proxied: true},
+	}
+	actions := planDNS(existing, targets, "creatorbe.com")
+	if actions[0].Kind != dnsKeep {
+		t.Fatalf("record FQDN harus dikenali sebagai record yang sama, dapat %s", actions[0].Kind)
+	}
+	if actions[1].Kind != dnsReplace {
+		t.Fatalf("CNAME www harus diganti, dapat %s", actions[1].Kind)
 	}
 }
 
