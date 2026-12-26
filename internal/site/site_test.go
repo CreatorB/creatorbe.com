@@ -86,8 +86,11 @@ func TestJsonLdParses(t *testing.T) {
 	if err := json.Unmarshal([]byte(rest[:strings.Index(rest, "</script>")]), &website); err != nil {
 		t.Fatalf("WebSite JSON-LD is not valid: %v", err)
 	}
-	if website["@type"] != "WebSite" || website["name"] != "CreatoRbe" {
+	if website["@type"] != "WebSite" || website["name"] != "Hasan IT" {
 		t.Errorf("WebSite JSON-LD = %v", website)
+	}
+	if website["description"] == "" {
+		t.Error("WebSite JSON-LD has no description")
 	}
 }
 

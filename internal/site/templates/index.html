@@ -63,9 +63,16 @@
 {
   "@context": "https://schema.org",
   "@type": "WebSite",
-  "name": "{{.Profile.SiteName}}",
-  "alternateName": ["{{.Profile.Title}}", "creatorbe.com"],
-  "url": "{{.Profile.SiteURL}}/"
+  "name": "{{.Profile.Title}}",
+  "alternateName": ["{{.Profile.SiteName}}", "{{.Profile.Handle}}", "creatorbe.com"],
+  "url": "{{.Profile.SiteURL}}/",
+  "description": "{{.Profile.Description}}",
+  "inLanguage": "en",
+  "publisher": {
+    "@type": "Person",
+    "name": "{{.Profile.RealName}}",
+    "url": "{{.Profile.SiteURL}}/"
+  }
 }
 </script>
 </head>
