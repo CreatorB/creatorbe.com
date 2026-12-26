@@ -57,7 +57,7 @@ func New(baseURL string) http.Handler {
 	mux.HandleFunc("GET /feed.xml", server.feed)
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.FS(static))))
 
-	return server.withSecurityHeaders(server.withGzip(mux))
+	return server.withSecurityHeaders(server.withGzip(server.withCanonicalHost(mux)))
 }
 
 func (s *Server) index(w http.ResponseWriter, r *http.Request) {
@@ -76,10 +76,11 @@ func (s *Server) robots(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) sitemap(w http.ResponseWriter, r *http.Request) {
+	lastMod := time.Now().Format("2006-01-02")
 	set := urlSet{
 		Xmlns: "http://www.sitemaps.org/schemas/sitemap/0.9",
 		Urls: []urlEntry{
-			{Loc: s.baseURL + "/", LastMod: time.Now().Format("2006-01-02"), ChngFreq: "weekly", Priority: "1.0"},
+			{Loc: s.baseURL + "/", LastMod: lastMod, ChngFreq: "weekly", Priority: "1.0"},
 		},
 	}
 	body, err := xml.MarshalIndent(set, "", "  ")
@@ -115,6 +116,18 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `<guid>`+template.HTMLEscapeString(post.URL)+`</guid></item>`)
 	}
 	io.WriteString(w, `</channel></rss>`)
+}
+
+func (s *Server) withCanonicalHost(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := strings.ToLower(strings.Split(r.Host, ":")[0])
+		if host == "www."+strings.TrimPrefix(strings.ToLower(s.baseURL), "https://") {
+			target := s.baseURL + r.URL.RequestURI()
+			http.Redirect(w, r, target, http.StatusMovedPermanently)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) withSecurityHeaders(next http.Handler) http.Handler {

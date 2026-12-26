@@ -582,3 +582,31 @@ func TestRolesDesktopPlacement(t *testing.T) {
 		}
 	}
 }
+
+func TestWwwRedirectsToApex(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/sitemap.xml", nil)
+	request.Host = "www.creatorbe.com"
+
+	newTestServer().ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusMovedPermanently {
+		t.Errorf("status = %d, want 301", recorder.Code)
+	}
+	location := recorder.Header().Get("Location")
+	if location != "https://creatorbe.com/sitemap.xml" {
+		t.Errorf("Location = %q, want https://creatorbe.com/sitemap.xml", location)
+	}
+}
+
+func TestApexIsNotRedirected(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	request.Host = "creatorbe.com"
+
+	newTestServer().ServeHTTP(recorder, request)
+
+	if recorder.Code == http.StatusMovedPermanently {
+		t.Error("apex host must not redirect")
+	}
+}
