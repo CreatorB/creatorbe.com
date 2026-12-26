@@ -74,6 +74,20 @@ func TestJsonLdParses(t *testing.T) {
 	if parsed["name"] != "Hasan Basri" {
 		t.Errorf("name = %v, want Hasan Basri", parsed["name"])
 	}
+
+	rest := body[start+end+len("</script>"):]
+	start = strings.Index(rest, `application/ld+json">`)
+	if start < 0 {
+		t.Fatal("WebSite JSON-LD block missing")
+	}
+	rest = rest[start+len(`application/ld+json">`):]
+	var website map[string]any
+	if err := json.Unmarshal([]byte(rest[:strings.Index(rest, "</script>")]), &website); err != nil {
+		t.Fatalf("WebSite JSON-LD is not valid: %v", err)
+	}
+	if website["@type"] != "WebSite" || website["name"] != "CreatoRbe" {
+		t.Errorf("WebSite JSON-LD = %v", website)
+	}
 }
 
 func TestSingleH1(t *testing.T) {

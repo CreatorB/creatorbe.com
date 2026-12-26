@@ -39,7 +39,7 @@
   "@context": "https://schema.org",
   "@type": "Person",
   "name": "{{.Profile.RealName}}",
-  "alternateName": ["{{.Profile.SiteName}}", "{{.Profile.Handle}}"],
+  "alternateName": ["{{.Profile.DisplayName}}", "{{.Profile.Title}}", "{{.Profile.SiteName}}", "{{.Profile.Handle}}"],
   "jobTitle": "{{.Profile.Role}}",
   "description": "{{.Profile.Description}}",
   "url": "{{.Profile.SiteURL}}/",
@@ -55,7 +55,16 @@
     "{{.Profile.YouTubeURL}}",
     "{{.Profile.BlogURL}}"
   ],
-  "knowsAbout": ["Go", "Rust", "C", "PHP", "TypeScript", "Kotlin", "Dart", "Python", "Linux", "Networking", "WebDAV", "DevOps"]
+  "knowsAbout": ["Go", "Rust", "C", "PHP", "TypeScript", "Kotlin", "Dart", "Python", "Linux", "Networking", "WebDAV", "DevOps", "ICT education"]
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "name": "{{.Profile.SiteName}}",
+  "alternateName": ["{{.Profile.Title}}", "creatorbe.com"],
+  "url": "{{.Profile.SiteURL}}/"
 }
 </script>
 </head>
