@@ -117,6 +117,7 @@ type phasePlan struct {
 	Existing []map[string]any
 	Foreign  []map[string]any
 	Managed  []map[string]any
+	Specs    []ruleSpec
 }
 
 func planPhase(phase string, existing []map[string]any, specs []ruleSpec) phasePlan {
@@ -132,17 +133,21 @@ func planPhase(phase string, existing []map[string]any, specs []ruleSpec) phaseP
 		if spec.Phase != phase {
 			continue
 		}
-		rule := map[string]any{
-			"ref":               spec.Ref,
-			"description":       spec.Description,
-			"enabled":           true,
-			"expression":        spec.Expression,
-			"action":            spec.Action,
-			"action_parameters": spec.ActionParameters,
-		}
-		plan.Managed = append(plan.Managed, rule)
+		plan.Specs = append(plan.Specs, spec)
+		plan.Managed = append(plan.Managed, ruleMap(spec, spec.ActionParameters))
 	}
 	return plan
+}
+
+func ruleMap(spec ruleSpec, parameters map[string]any) map[string]any {
+	return map[string]any{
+		"ref":               spec.Ref,
+		"description":       spec.Description,
+		"enabled":           true,
+		"expression":        spec.Expression,
+		"action":            spec.Action,
+		"action_parameters": parameters,
+	}
 }
 
 func (p phasePlan) merged() []map[string]any {
@@ -150,4 +155,29 @@ func (p phasePlan) merged() []map[string]any {
 	merged = append(merged, p.Managed...)
 	merged = append(merged, p.Foreign...)
 	return merged
+}
+
+func (p phasePlan) mergedWithAlternative(index int) []map[string]any {
+	managed := make([]map[string]any, 0, len(p.Specs))
+	for _, spec := range p.Specs {
+		parameters := spec.ActionParameters
+		if index < len(spec.Alternatives) {
+			parameters = spec.Alternatives[index]
+		}
+		managed = append(managed, ruleMap(spec, parameters))
+	}
+	merged := make([]map[string]any, 0, len(p.Foreign)+len(managed))
+	merged = append(merged, managed...)
+	merged = append(merged, p.Foreign...)
+	return merged
+}
+
+func (p phasePlan) alternativeCount() int {
+	count := 0
+	for _, spec := range p.Specs {
+		if len(spec.Alternatives) > count {
+			count = len(spec.Alternatives)
+		}
+	}
+	return count
 }

@@ -335,9 +335,23 @@ func stepRules(ctx context.Context, api *client, zoneID string, opts options) st
 		if !opts.apply {
 			continue
 		}
-		if err := api.putEntrypoint(ctx, zoneID, phase, name, plan.merged()); err != nil {
-			report.Errors = append(report.Errors, phase+": "+err.Error())
-			continue
+		err = api.putEntrypoint(ctx, zoneID, phase, name, plan.merged())
+		if err != nil {
+			applied := false
+			for index := 0; index < plan.alternativeCount(); index++ {
+				retry := api.putEntrypoint(ctx, zoneID, phase, name, plan.mergedWithAlternative(index))
+				if retry == nil {
+					err = nil
+					applied = true
+					report.Detail = append(report.Detail,
+						fmt.Sprintf("%s: memakai bentuk action_parameters alternatif %d", phase, index+1))
+					break
+				}
+			}
+			if !applied {
+				report.Errors = append(report.Errors, phase+": "+err.Error())
+				continue
+			}
 		}
 		if !found {
 			report.Detail = append(report.Detail, phase+": ruleset dibuat")
@@ -361,8 +375,9 @@ func stepBot(ctx context.Context, api *client, zoneID string, opts options) step
 		return report
 	}
 	if err := api.setBotFightMode(ctx, zoneID, false); err != nil {
-		report.Errors = append(report.Errors, err.Error())
-		report.Detail = append(report.Detail, "fight_mode tidak bisa diubah lewat API")
+		report.Detail = append(report.Detail, "fight_mode tidak bisa diubah lewat API: "+err.Error())
+		report.Detail = append(report.Detail, "ubah manual di dashboard: Security -> Bots")
+		report.OK = true
 		return report
 	}
 	report.Detail = append(report.Detail, "fight_mode = false")

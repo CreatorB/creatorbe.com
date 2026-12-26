@@ -202,6 +202,14 @@ func (c *client) putEntrypoint(ctx context.Context, zoneID, phase, name string, 
 		"rules": rules,
 	}
 	_, err := c.do(ctx, http.MethodPut, "/zones/"+zoneID+"/rulesets/phases/"+phase+"/entrypoint", body)
+	if err == nil {
+		return nil
+	}
+	var apiErr *apiError
+	if !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
+		return err
+	}
+	_, err = c.do(ctx, http.MethodPost, "/zones/"+zoneID+"/rulesets", body)
 	return err
 }
 

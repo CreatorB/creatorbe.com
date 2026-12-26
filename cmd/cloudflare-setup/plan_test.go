@@ -120,6 +120,36 @@ func TestRuleTargetsCoverAllPhases(t *testing.T) {
 	}
 }
 
+func TestMergedWithAlternativeSwapsParameters(t *testing.T) {
+	specs := ruleTargets("creatorbe.com")
+	plan := planPhase("http_request_firewall_custom", nil, specs)
+	if plan.alternativeCount() != 2 {
+		t.Fatalf("fase WAF punya 2 bentuk alternatif, dapat %d", plan.alternativeCount())
+	}
+	merged := plan.mergedWithAlternative(0)
+	skipRules := 0
+	for _, rule := range merged {
+		ref, _ := rule["ref"].(string)
+		if ref != "cb-terminal-skip" && ref != "cb-bot-skip" {
+			continue
+		}
+		skipRules++
+		parameters, ok := rule["action_parameters"].(map[string]any)
+		if !ok {
+			t.Fatalf("%s: action_parameters harus map", ref)
+		}
+		if _, has := parameters["phases"]; has {
+			t.Fatalf("%s: bentuk alternatif pertama tidak boleh memuat phases", ref)
+		}
+		if _, has := parameters["products"]; !has {
+			t.Fatalf("%s: bentuk alternatif pertama harus memuat products", ref)
+		}
+	}
+	if skipRules != 2 {
+		t.Fatalf("harus ada 2 aturan skip, dapat %d", skipRules)
+	}
+}
+
 func TestCidrToRegex(t *testing.T) {
 	cases := map[string]string{
 		"173.245.48.0/20": `^173\.245\.(4[8-9]|5[0-9]|6[0-3])\.[0-9]{1,3}`,
