@@ -135,26 +135,38 @@ func run(opts options) error {
 		return nil
 	}
 
-	token, err := loadToken(opts)
-	if err != nil {
-		return err
+	needsAPI := false
+	for _, step := range steps {
+		switch step {
+		case "dns", "ssl", "rules", "bot":
+			needsAPI = true
+		}
 	}
 
-	api := newClient(token)
-	if err := api.verifyToken(ctx); err != nil {
-		return fmt.Errorf("token ditolak Cloudflare: %w", err)
-	}
-	zone, err := api.findZone(ctx, opts.zone)
-	if err != nil {
-		return err
-	}
-	fmt.Printf("zone %s (id %s) status %s\n", zone.Name, zone.ID, zone.Status)
-	if len(zone.Nameservers) > 0 {
-		names := []string{}
-		for _, server := range zone.Nameservers {
-			names = append(names, server.Name)
+	api := (*client)(nil)
+	zone := zoneInfo{Name: opts.zone}
+	if needsAPI {
+		token, err := loadToken(opts)
+		if err != nil {
+			return err
 		}
-		fmt.Println("nameserver Cloudflare: " + strings.Join(names, ", "))
+		api = newClient(token)
+		if err := api.verifyToken(ctx); err != nil {
+			return fmt.Errorf("token ditolak Cloudflare: %w", err)
+		}
+		found, err := api.findZone(ctx, opts.zone)
+		if err != nil {
+			return err
+		}
+		zone = found
+		fmt.Printf("zone %s (id %s) status %s\n", zone.Name, zone.ID, zone.Status)
+		if len(zone.Nameservers) > 0 {
+			names := []string{}
+			for _, server := range zone.Nameservers {
+				names = append(names, server.Name)
+			}
+			fmt.Println("nameserver Cloudflare: " + strings.Join(names, ", "))
+		}
 	}
 
 	mode := "RENCANA"
@@ -165,20 +177,23 @@ func run(opts options) error {
 
 	reports := []stepReport{}
 	for _, step := range steps {
+		var report stepReport
 		switch step {
 		case "dns":
-			reports = append(reports, stepDNS(ctx, api, zone.ID, opts))
+			report = stepDNS(ctx, api, zone.ID, opts)
 		case "ssl":
-			reports = append(reports, stepSettings(ctx, api, zone.ID, opts))
+			report = stepSettings(ctx, api, zone.ID, opts)
 		case "rules":
-			reports = append(reports, stepRules(ctx, api, zone.ID, opts))
+			report = stepRules(ctx, api, zone.ID, opts)
 		case "bot":
-			reports = append(reports, stepBot(ctx, api, zone.ID, opts))
+			report = stepBot(ctx, api, zone.ID, opts)
 		case "verify":
-			reports = append(reports, stepVerify(ctx, zone.Name))
+			report = stepVerify(ctx, zone.Name)
 		default:
 			return fmt.Errorf("langkah tidak dikenal: %s", step)
 		}
+		printReport(report)
+		reports = append(reports, report)
 	}
 
 	failed := 0
@@ -203,6 +218,21 @@ func run(opts options) error {
 		return fmt.Errorf("%d langkah belum tuntas", failed)
 	}
 	return nil
+}
+
+func printReport(report stepReport) {
+	status := "selesai"
+	if !report.OK {
+		status = "perlu perhatian"
+	}
+	fmt.Printf("== %s (%s)\n", report.Step, status)
+	for _, line := range report.Detail {
+		fmt.Println("  " + line)
+	}
+	for _, message := range report.Errors {
+		fmt.Println("  ! " + message)
+	}
+	fmt.Println()
 }
 
 func stepDNS(ctx context.Context, api *client, zoneID string, opts options) stepReport {

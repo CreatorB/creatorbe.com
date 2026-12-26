@@ -106,6 +106,8 @@ func verifySite(ctx context.Context, zone string) []checkResult {
 		v.checkHeader(ctx, "trafik lewat cloudflare", "https://"+zone+"/", "Cf-Ray"),
 		v.checkStatus(ctx, "http ke https", "http://"+zone+"/", http.StatusMovedPermanently, "https://"+zone),
 		v.checkStatus(ctx, "www ke apex", "https://www."+zone+"/", http.StatusMovedPermanently, "https://"+zone),
+		v.checkStatus(ctx, "www ke apex path", "https://www."+zone+"/robots.txt", http.StatusMovedPermanently, "https://"+zone+"/robots.txt"),
+		v.checkStatus(ctx, "www ke apex query", "https://www."+zone+"/sitemap.xml?a=1", http.StatusMovedPermanently, "https://"+zone+"/sitemap.xml?a=1"),
 		v.checkStatus(ctx, "sitemap", "https://"+zone+"/sitemap.xml", http.StatusOK, ""),
 		v.checkContentType(ctx, "sitemap bertipe xml", "https://"+zone+"/sitemap.xml", "xml"),
 		v.checkStatus(ctx, "robots.txt", "https://"+zone+"/robots.txt", http.StatusOK, ""),
