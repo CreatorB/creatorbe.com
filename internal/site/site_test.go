@@ -33,6 +33,7 @@ func TestIndexHasSeoElements(t *testing.T) {
 		`<title>Hasan IT</title>`,
 		`<meta name="description" content="Hasan Basri (creatorbe) is a software engineer and IT generalist.`,
 		`<link rel="canonical" href="https://creatorbe.com/">`,
+		`<meta name="google-site-verification" content="c1eP-amjnUW9-4C82pRE37xkDBzasCZzPHkt1jCJCAM" />`,
 		`<meta property="og:title"`,
 		`<meta property="og:description"`,
 		`<meta property="og:image"`,
