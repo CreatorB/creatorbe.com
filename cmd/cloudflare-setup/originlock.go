@@ -1,0 +1,129 @@
+package main
+
+import (
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+)
+
+func fetchCloudflareIPs(ctx context.Context) ([]string, []string, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, apiBase+"/ips", nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		return nil, nil, err
+	}
+	var envelope struct {
+		Success bool `json:"success"`
+		Result  struct {
+			IPv4 []string `json:"ipv4_cidrs"`
+			IPv6 []string `json:"ipv6_cidrs"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(body, &envelope); err != nil {
+		return nil, nil, fmt.Errorf("respons daftar IP bukan JSON: %w", err)
+	}
+	if !envelope.Success || len(envelope.Result.IPv4) == 0 {
+		return nil, nil, errors.New("cloudflare tidak mengembalikan daftar IP")
+	}
+	return envelope.Result.IPv4, envelope.Result.IPv6, nil
+}
+
+func octetRangePattern(low, high int) string {
+	patterns := []string{}
+	for decade := low / 10; decade <= high/10; decade++ {
+		start := low
+		if decade*10 > start {
+			start = decade * 10
+		}
+		end := high
+		if decade*10+9 < end {
+			end = decade*10 + 9
+		}
+		switch {
+		case start == decade*10 && end == decade*10+9:
+			patterns = append(patterns, fmt.Sprintf("%d[0-9]", decade))
+		case start%10 == end%10:
+			patterns = append(patterns, fmt.Sprintf("%d%d", decade, start%10))
+		default:
+			patterns = append(patterns, fmt.Sprintf("%d[%d-%d]", decade, start%10, end%10))
+		}
+	}
+	return strings.Join(patterns, "|")
+}
+
+func cidrToRegex(cidr string) (string, error) {
+	_, network, err := net.ParseCIDR(cidr)
+	if err != nil {
+		return "", err
+	}
+	ones, bits := network.Mask.Size()
+	if bits != 32 {
+		return "", fmt.Errorf("hanya ipv4 yang didukung: %s", cidr)
+	}
+	value := binary.BigEndian.Uint32(network.IP.To4())
+	octets := []byte{byte(value >> 24), byte(value >> 16), byte(value >> 8), byte(value)}
+	parts := []string{}
+	for index := 0; index < 4; index++ {
+		high := ones - index*8
+		switch {
+		case high >= 8:
+			parts = append(parts, strconv.Itoa(int(octets[index])))
+		case high <= 0:
+			parts = append(parts, "[0-9]{1,3}")
+		default:
+			mask := byte(0xFF << (8 - high))
+			low := int(octets[index] & mask)
+			highValue := low + (1 << (8 - high)) - 1
+			if low == highValue {
+				parts = append(parts, strconv.Itoa(low))
+				continue
+			}
+			parts = append(parts, "("+octetRangePattern(low, highValue)+")")
+		}
+	}
+	return "^" + strings.Join(parts, "\\."), nil
+}
+
+func originLockBlock(zone string, cidrs []string) (string, error) {
+	conditions := []string{}
+	for _, cidr := range cidrs {
+		pattern, err := cidrToRegex(cidr)
+		if err != nil {
+			return "", err
+		}
+		conditions = append(conditions, "RewriteCond %{REMOTE_ADDR} !"+pattern+" [OR]")
+	}
+	if len(conditions) == 0 {
+		return "", fmt.Errorf("daftar IP Cloudflare kosong")
+	}
+	last := conditions[len(conditions)-1]
+	conditions[len(conditions)-1] = strings.TrimSuffix(last, " [OR]")
+	host := strings.ReplaceAll(zone, ".", "\\.")
+	var builder strings.Builder
+	builder.WriteString("# BEGIN h4ck-cloudflare-origin\n")
+	builder.WriteString("# Akses langsung ke IP hosting ditolak; hanya request dari Cloudflare dilayani.\n")
+	builder.WriteString("# Backup .htaccess sebelum menempel blok ini.\n")
+	builder.WriteString("RewriteEngine On\n")
+	builder.WriteString("RewriteCond %{HTTP_HOST} ^(www\\.)?" + host + "$ [NC]\n")
+	for _, condition := range conditions {
+		builder.WriteString(condition + "\n")
+	}
+	builder.WriteString("RewriteRule ^ - [F,L]\n")
+	builder.WriteString("# END h4ck-cloudflare-origin\n")
+	return builder.String(), nil
+}

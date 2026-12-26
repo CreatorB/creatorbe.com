@@ -1,0 +1,391 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+type options struct {
+	token     string
+	tokenFile string
+	zone      string
+	originIP  string
+	steps     string
+	apply     bool
+	report    string
+	skipBot   bool
+}
+
+type stepReport struct {
+	Step   string        `json:"step"`
+	OK     bool          `json:"ok"`
+	Detail []string      `json:"detail,omitempty"`
+	Errors []string      `json:"errors,omitempty"`
+	Checks []checkResult `json:"checks,omitempty"`
+}
+
+func main() {
+	opts := parseOptions()
+	if err := run(opts); err != nil {
+		fmt.Fprintln(os.Stderr, "gagal: "+err.Error())
+		os.Exit(1)
+	}
+}
+
+func parseOptions() options {
+	defaultTokenFile := filepath.Join("..", "..", "work", "secrets", "cloudflare.env")
+	opts := options{}
+	flag.StringVar(&opts.token, "token", "", "API token Cloudflare; default dari env CLOUDFLARE_API_TOKEN atau berkas token")
+	flag.StringVar(&opts.tokenFile, "token-file", defaultTokenFile, "berkas .env yang memuat CLOUDFLARE_API_TOKEN")
+	flag.StringVar(&opts.zone, "zone", "creatorbe.com", "nama zone yang dikelola")
+	flag.StringVar(&opts.originIP, "origin-ip", "103.178.146.156", "IP hosting cPanel sebagai target record A")
+	flag.StringVar(&opts.steps, "steps", "dns,ssl,rules,bot,verify", "langkah yang dijalankan, dipisah koma")
+	flag.BoolVar(&opts.apply, "apply", false, "jalankan perubahan; tanpa flag ini hanya menampilkan rencana")
+	flag.StringVar(&opts.report, "report", "", "tulis laporan JSON ke berkas ini")
+	flag.BoolVar(&opts.skipBot, "skip-bot", false, "lewati pengaturan bot fight mode")
+	flag.Parse()
+	return opts
+}
+
+func loadToken(opts options) (string, error) {
+	if opts.token != "" {
+		return strings.TrimSpace(opts.token), nil
+	}
+	if env := strings.TrimSpace(os.Getenv("CLOUDFLARE_API_TOKEN")); env != "" {
+		return env, nil
+	}
+	candidates := []string{opts.tokenFile}
+	if !filepath.IsAbs(opts.tokenFile) {
+		candidates = append(candidates,
+			filepath.Join("work", "secrets", "cloudflare.env"),
+			filepath.Join("..", "..", "work", "secrets", "cloudflare.env"),
+		)
+	}
+	for _, candidate := range candidates {
+		raw, err := os.ReadFile(candidate)
+		if err != nil {
+			continue
+		}
+		for _, line := range strings.Split(string(raw), "\n") {
+			trimmed := strings.TrimSpace(line)
+			if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+				continue
+			}
+			key, value, found := strings.Cut(trimmed, "=")
+			if !found || strings.TrimSpace(key) != "CLOUDFLARE_API_TOKEN" {
+				continue
+			}
+			value = strings.TrimSpace(value)
+			value = strings.Trim(value, `"'`)
+			if value != "" {
+				return value, nil
+			}
+		}
+	}
+	return "", errors.New("token API Cloudflare tidak ditemukan; isi CLOUDFLARE_API_TOKEN di work/secrets/cloudflare.env atau pakai --token")
+}
+
+func selectedSteps(steps string) []string {
+	out := []string{}
+	for _, step := range strings.Split(steps, ",") {
+		trimmed := strings.ToLower(strings.TrimSpace(step))
+		if trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
+}
+
+func hasStep(steps []string, name string) bool {
+	for _, step := range steps {
+		if step == name {
+			return true
+		}
+	}
+	return false
+}
+
+func run(opts options) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	defer cancel()
+
+	steps := selectedSteps(opts.steps)
+	if len(steps) == 0 {
+		return errors.New("tidak ada langkah yang dipilih")
+	}
+
+	if hasStep(steps, "origin-lock") {
+		v4, v6, err := fetchCloudflareIPs(ctx)
+		if err != nil {
+			return fmt.Errorf("gagal mengambil daftar IP Cloudflare: %w", err)
+		}
+		block, err := originLockBlock(opts.zone, v4)
+		if err != nil {
+			return err
+		}
+		fmt.Println(block)
+		fmt.Printf("# IPv6 Cloudflare (%d blok) tidak dipasang di .htaccess; origin memakai A record IPv4.\n", len(v6))
+		return nil
+	}
+
+	token, err := loadToken(opts)
+	if err != nil {
+		return err
+	}
+
+	api := newClient(token)
+	if err := api.verifyToken(ctx); err != nil {
+		return fmt.Errorf("token ditolak Cloudflare: %w", err)
+	}
+	zone, err := api.findZone(ctx, opts.zone)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("zone %s (id %s) status %s\n", zone.Name, zone.ID, zone.Status)
+	if len(zone.Nameservers) > 0 {
+		names := []string{}
+		for _, server := range zone.Nameservers {
+			names = append(names, server.Name)
+		}
+		fmt.Println("nameserver Cloudflare: " + strings.Join(names, ", "))
+	}
+
+	mode := "RENCANA"
+	if opts.apply {
+		mode = "Terapkan"
+	}
+	fmt.Printf("mode: %s\n\n", mode)
+
+	reports := []stepReport{}
+	for _, step := range steps {
+		switch step {
+		case "dns":
+			reports = append(reports, stepDNS(ctx, api, zone.ID, opts))
+		case "ssl":
+			reports = append(reports, stepSettings(ctx, api, zone.ID, opts))
+		case "rules":
+			reports = append(reports, stepRules(ctx, api, zone.ID, opts))
+		case "bot":
+			reports = append(reports, stepBot(ctx, api, zone.ID, opts))
+		case "verify":
+			reports = append(reports, stepVerify(ctx, zone.Name))
+		default:
+			return fmt.Errorf("langkah tidak dikenal: %s", step)
+		}
+	}
+
+	failed := 0
+	for _, report := range reports {
+		if !report.OK {
+			failed++
+		}
+	}
+
+	if opts.report != "" {
+		payload, err := json.MarshalIndent(reports, "", "  ")
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(opts.report, payload, 0o644); err != nil {
+			return err
+		}
+		fmt.Printf("\nlaporan ditulis ke %s\n", opts.report)
+	}
+
+	if failed > 0 {
+		return fmt.Errorf("%d langkah belum tuntas", failed)
+	}
+	return nil
+}
+
+func stepDNS(ctx context.Context, api *client, zoneID string, opts options) stepReport {
+	report := stepReport{Step: "dns"}
+	existing, err := api.listDNS(ctx, zoneID)
+	if err != nil {
+		report.Errors = append(report.Errors, err.Error())
+		return report
+	}
+	targets := dnsTargets(opts.zone, opts.originIP)
+	actions := planDNS(existing, targets)
+	for _, action := range actions {
+		line := action.String()
+		switch action.Kind {
+		case dnsKeep:
+			report.Detail = append(report.Detail, line)
+			continue
+		case dnsCreate:
+			if !opts.apply {
+				report.Detail = append(report.Detail, line)
+				continue
+			}
+			priority := action.To.Priority
+			record := dnsRecord{
+				Type: action.To.Type, Name: action.To.Name, Content: action.To.Content,
+				Proxied: action.To.Proxied, TTL: 1, Priority: &priority,
+			}
+			if action.To.Type != "MX" {
+				record.Priority = nil
+			}
+			if _, err := api.createDNS(ctx, zoneID, record); err != nil {
+				report.Errors = append(report.Errors, err.Error())
+				continue
+			}
+			report.Detail = append(report.Detail, line)
+		case dnsUpdate:
+			if !opts.apply {
+				report.Detail = append(report.Detail, line)
+				continue
+			}
+			priority := action.To.Priority
+			record := dnsRecord{
+				Type: action.To.Type, Name: action.To.Name, Content: action.To.Content,
+				Proxied: action.To.Proxied, TTL: 1, Priority: &priority,
+			}
+			if action.To.Type != "MX" {
+				record.Priority = nil
+			}
+			if err := api.updateDNS(ctx, zoneID, action.RecordID, record); err != nil {
+				report.Errors = append(report.Errors, err.Error())
+				continue
+			}
+			report.Detail = append(report.Detail, line)
+		case dnsReplace:
+			if !opts.apply {
+				report.Detail = append(report.Detail, line)
+				continue
+			}
+			if err := api.deleteDNS(ctx, zoneID, action.ConflictID); err != nil {
+				report.Errors = append(report.Errors, err.Error())
+				continue
+			}
+			priority := action.To.Priority
+			record := dnsRecord{
+				Type: action.To.Type, Name: action.To.Name, Content: action.To.Content,
+				Proxied: action.To.Proxied, TTL: 1, Priority: &priority,
+			}
+			if action.To.Type != "MX" {
+				record.Priority = nil
+			}
+			if _, err := api.createDNS(ctx, zoneID, record); err != nil {
+				report.Errors = append(report.Errors, err.Error())
+				continue
+			}
+			report.Detail = append(report.Detail, line)
+		}
+	}
+	report.OK = len(report.Errors) == 0
+	return report
+}
+
+func stepSettings(ctx context.Context, api *client, zoneID string, opts options) stepReport {
+	report := stepReport{Step: "ssl"}
+	for _, setting := range zoneSettingTargets() {
+		line := fmt.Sprintf("%s = %s", setting.ID, setting.Value)
+		if !opts.apply {
+			report.Detail = append(report.Detail, line)
+			continue
+		}
+		if err := api.setZoneSetting(ctx, zoneID, setting.ID, setting.Value); err != nil {
+			report.Errors = append(report.Errors, setting.ID+": "+err.Error())
+			continue
+		}
+		report.Detail = append(report.Detail, line)
+	}
+	report.OK = len(report.Errors) == 0
+	return report
+}
+
+func stepRules(ctx context.Context, api *client, zoneID string, opts options) stepReport {
+	report := stepReport{Step: "rules"}
+	specs := ruleTargets(opts.zone)
+	phases := []string{}
+	seen := map[string]bool{}
+	for _, spec := range specs {
+		if !seen[spec.Phase] {
+			seen[spec.Phase] = true
+			phases = append(phases, spec.Phase)
+		}
+	}
+	for _, phase := range phases {
+		existing, found, err := api.entrypoint(ctx, zoneID, phase)
+		if err != nil {
+			report.Errors = append(report.Errors, phase+": "+err.Error())
+			continue
+		}
+		plan := planPhase(phase, existing.Rules, specs)
+		name := existing.Name
+		if name == "" {
+			name = "creatorbe " + phase
+		}
+		if len(plan.Foreign) > 0 {
+			report.Detail = append(report.Detail,
+				fmt.Sprintf("%s: %d aturan lain dipertahankan", phase, len(plan.Foreign)))
+		}
+		for _, rule := range plan.Managed {
+			ref, _ := rule["ref"].(string)
+			report.Detail = append(report.Detail, fmt.Sprintf("%s: %s (%s)", phase, ref, rule["action"]))
+		}
+		if !opts.apply {
+			continue
+		}
+		if err := api.putEntrypoint(ctx, zoneID, phase, name, plan.merged()); err != nil {
+			report.Errors = append(report.Errors, phase+": "+err.Error())
+			continue
+		}
+		if !found {
+			report.Detail = append(report.Detail, phase+": ruleset dibuat")
+		} else {
+			report.Detail = append(report.Detail, phase+": ruleset diperbarui")
+		}
+	}
+	report.OK = len(report.Errors) == 0
+	return report
+}
+
+func stepBot(ctx context.Context, api *client, zoneID string, opts options) stepReport {
+	report := stepReport{Step: "bot"}
+	if opts.skipBot {
+		report.Detail = append(report.Detail, "dilewati karena --skip-bot")
+		report.OK = true
+		return report
+	}
+	if !opts.apply {
+		report.Detail = append(report.Detail, "fight_mode = false")
+		return report
+	}
+	if err := api.setBotFightMode(ctx, zoneID, false); err != nil {
+		report.Errors = append(report.Errors, err.Error())
+		report.Detail = append(report.Detail, "fight_mode tidak bisa diubah lewat API")
+		return report
+	}
+	report.Detail = append(report.Detail, "fight_mode = false")
+	report.OK = true
+	return report
+}
+
+func stepVerify(ctx context.Context, zone string) stepReport {
+	report := stepReport{Step: "verify"}
+	for _, check := range verifySite(ctx, zone) {
+		status := "gagal"
+		if check.OK {
+			status = "ok"
+		}
+		report.Detail = append(report.Detail,
+			fmt.Sprintf("%-26s %-5s %s (harap: %s)", check.Name, status, check.Actual, check.Expected))
+		report.Checks = append(report.Checks, check)
+	}
+	report.OK = true
+	for _, check := range report.Checks {
+		if !check.OK {
+			report.OK = false
+		}
+	}
+	return report
+}

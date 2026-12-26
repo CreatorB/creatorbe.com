@@ -1,0 +1,153 @@
+package main
+
+import (
+	"fmt"
+	"sort"
+)
+
+type dnsActionKind string
+
+const (
+	dnsKeep    dnsActionKind = "keep"
+	dnsCreate  dnsActionKind = "create"
+	dnsUpdate  dnsActionKind = "update"
+	dnsReplace dnsActionKind = "replace"
+)
+
+type dnsAction struct {
+	Kind       dnsActionKind
+	Type       string
+	Name       string
+	From       string
+	To         dnsTarget
+	Reason     string
+	RecordID   string
+	ConflictID string
+}
+
+func (a dnsAction) String() string {
+	switch a.Kind {
+	case dnsKeep:
+		return fmt.Sprintf("keep %s %s -> %s", a.Type, a.Name, a.To.Content)
+	case dnsCreate:
+		return fmt.Sprintf("create %s %s -> %s (proxied=%t)", a.Type, a.Name, a.To.Content, a.To.Proxied)
+	case dnsUpdate:
+		return fmt.Sprintf("update %s %s: %s -> %s (proxied=%t)", a.Type, a.Name, a.From, a.To.Content, a.To.Proxied)
+	case dnsReplace:
+		return fmt.Sprintf("replace %s %s: %s -> %s %s", a.Name, a.From, a.Type, a.To.Type, a.To.Content)
+	}
+	return string(a.Kind)
+}
+
+func sameRecord(existing dnsRecord, target dnsTarget) bool {
+	if existing.Content != target.Content {
+		return false
+	}
+	if existing.Proxied != target.Proxied {
+		return false
+	}
+	if target.Type == "MX" {
+		priority := 0
+		if existing.Priority != nil {
+			priority = *existing.Priority
+		}
+		return priority == target.Priority
+	}
+	return true
+}
+
+func planDNS(existing []dnsRecord, targets []dnsTarget) []dnsAction {
+	byName := map[string][]dnsRecord{}
+	for _, record := range existing {
+		byName[record.Name] = append(byName[record.Name], record)
+	}
+	actions := []dnsAction{}
+	for _, target := range targets {
+		candidates := byName[target.Name]
+		match := dnsRecord{}
+		found := false
+		conflict := dnsRecord{}
+		hasConflict := false
+		for _, candidate := range candidates {
+			if candidate.Type == target.Type {
+				match = candidate
+				found = true
+				continue
+			}
+			if !hasConflict {
+				conflict = candidate
+				hasConflict = true
+			}
+		}
+		switch {
+		case found && sameRecord(match, target):
+			actions = append(actions, dnsAction{
+				Kind: dnsKeep, Type: target.Type, Name: target.Name,
+				From: match.Content, To: target, Reason: "sudah sesuai target",
+				RecordID: match.ID,
+			})
+		case found:
+			actions = append(actions, dnsAction{
+				Kind: dnsUpdate, Type: target.Type, Name: target.Name,
+				From: match.Content, To: target, Reason: "nilai berbeda dari target",
+				RecordID: match.ID,
+			})
+		case hasConflict:
+			actions = append(actions, dnsAction{
+				Kind: dnsReplace, Type: target.Type, Name: target.Name,
+				From: fmt.Sprintf("%s %s", conflict.Type, conflict.Content),
+				To:   target, Reason: "tipe record berbeda pada nama yang sama",
+				ConflictID: conflict.ID,
+			})
+		default:
+			actions = append(actions, dnsAction{
+				Kind: dnsCreate, Type: target.Type, Name: target.Name,
+				To: target, Reason: "record belum ada",
+			})
+		}
+	}
+	sort.SliceStable(actions, func(i, j int) bool {
+		return actions[i].Name < actions[j].Name
+	})
+	return actions
+}
+
+type phasePlan struct {
+	Phase    string
+	Existing []map[string]any
+	Foreign  []map[string]any
+	Managed  []map[string]any
+}
+
+func planPhase(phase string, existing []map[string]any, specs []ruleSpec) phasePlan {
+	plan := phasePlan{Phase: phase}
+	for _, rule := range existing {
+		ref, _ := rule["ref"].(string)
+		if isManagedRef(ref) {
+			continue
+		}
+		plan.Foreign = append(plan.Foreign, rule)
+	}
+	for _, spec := range specs {
+		if spec.Phase != phase {
+			continue
+		}
+		rule := map[string]any{
+			"ref":               spec.Ref,
+			"description":       spec.Description,
+			"enabled":           true,
+			"expression":        spec.Expression,
+			"action":            spec.Action,
+			"action_parameters": spec.ActionParameters,
+		}
+		plan.Managed = append(plan.Managed, rule)
+	}
+	return plan
+}
+
+func (p phasePlan) merged() []map[string]any {
+	merged := make([]map[string]any, 0, len(p.Foreign)+len(p.Managed))
+	merged = append(merged, p.Managed...)
+	merged = append(merged, p.Foreign...)
+	return merged
+}
