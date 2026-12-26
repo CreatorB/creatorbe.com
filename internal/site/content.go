@@ -111,6 +111,7 @@ var roles = []Role{
 		OrgURL: "https://syathiby.id",
 		Projects: []Project{
 			{Name: "IT Infrastructure", URL: "https://creatorbe.github.io/fullstack-it/2025/11/03/it-infrastructure-handbook.html", Stack: "Hardware, ImageRunner, Raspberry Pi, RFID, MikroTik, UniFi, PABX, IT teaching"},
+			{Name: "ICT Teacher", URL: "https://creatorbe.github.io/modules/ict/", Stack: "ICT Module for Santri, Grades 7-12, Indonesian and English"},
 			{Name: "Islamic Boarding School Apps", URL: "https://play.google.com/store/apps/developer?id=BIN+ABBAS", Stack: "Flutter"},
 			{Name: "Syathiby.id", URL: "https://syathiby.id", Stack: "WordPress"},
 			{Name: "PSB Syathiby", URL: "https://psb.syathiby.id", Stack: "Native PHP"},

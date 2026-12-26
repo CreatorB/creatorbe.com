@@ -167,6 +167,7 @@ func TestRolesAndConnectLinks(t *testing.T) {
 		"Omnisains",
 		"Indoplatform",
 		"nadisafar.tigo.co.id",
+		`<a href="https://creatorbe.github.io/modules/ict/" target="_blank" rel="noopener noreferrer">ICT Teacher</a>`,
 		"github.com/CreatorB/laravel-daurah",
 		"Saudi Arabia",
 		"linkedin.com/in/creatorbe",
@@ -490,6 +491,10 @@ func TestRolesDesktopPlacement(t *testing.T) {
 	style := httptest.NewRecorder()
 	handler.ServeHTTP(style, httptest.NewRequest(http.MethodGet, "/static/style.css", nil))
 	css := style.Body.String()
+
+	if !strings.Contains(css, "grid-template-rows: auto repeat(2, 1fr) auto;") {
+		t.Error("cards next to the two-row card must share its height equally")
+	}
 
 	type spot struct {
 		col  int
