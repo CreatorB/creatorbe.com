@@ -255,6 +255,77 @@ func TestOriginLockBlockHasSingleNegatedCondition(t *testing.T) {
 	}
 }
 
+func TestOriginLockBlockSemantics(t *testing.T) {
+	cidrs := []string{
+		"173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22",
+		"141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20",
+		"197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13",
+		"104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+	}
+	block, err := originLockBlock("creatorbe.com", cidrs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hostPattern, ipPattern := parseLockConditions(t, block)
+	hostRegex, err := regexp.Compile(hostPattern)
+	if err != nil {
+		t.Fatalf("pola host tidak valid: %v (%s)", err, hostPattern)
+	}
+	ipRegex, err := regexp.Compile(ipPattern)
+	if err != nil {
+		t.Fatalf("pola IP tidak valid: %v (%s)", err, ipPattern)
+	}
+	blocked := func(hostname, address string) bool {
+		if !hostRegex.MatchString(hostname) {
+			return false
+		}
+		return !ipRegex.MatchString(address)
+	}
+	for _, address := range []string{
+		"173.245.48.5", "103.21.244.7", "103.31.4.9", "131.0.72.5", "104.16.1.1",
+		"104.24.5.5", "172.64.1.1", "198.41.128.1",
+	} {
+		if blocked("creatorbe.com", address) {
+			t.Fatalf("IP Cloudflare %s ikut diblokir", address)
+		}
+	}
+	for _, address := range []string{"8.8.8.8", "1.1.1.1", "203.0.113.7", "103.31.8.1"} {
+		if !blocked("creatorbe.com", address) {
+			t.Fatalf("IP non Cloudflare %s tidak diblokir", address)
+		}
+	}
+	for _, subdomain := range []string{
+		"cpanel.creatorbe.com", "webmail.creatorbe.com", "mail.creatorbe.com",
+		"ftp.creatorbe.com", "autodiscover.creatorbe.com",
+	} {
+		for _, address := range []string{"8.8.8.8", "173.245.48.5"} {
+			if blocked(subdomain, address) {
+				t.Fatalf("subdomain %s dengan %s ikut diblokir", subdomain, address)
+			}
+		}
+	}
+}
+
+func parseLockConditions(t *testing.T, block string) (string, string) {
+	t.Helper()
+	hostPattern := ""
+	ipPattern := ""
+	for _, line := range strings.Split(block, "\n") {
+		if strings.HasPrefix(line, "RewriteCond %{HTTP_HOST} ") {
+			hostPattern = strings.Fields(line)[2]
+		}
+		if strings.HasPrefix(line, "RewriteCond %{REMOTE_ADDR} ") {
+			quoted := strings.TrimPrefix(line, `RewriteCond %{REMOTE_ADDR} "`)
+			ipPattern = strings.TrimSuffix(quoted, `" [NC]`)
+			ipPattern = strings.TrimPrefix(ipPattern, "!")
+		}
+	}
+	if hostPattern == "" || ipPattern == "" {
+		t.Fatalf("blok tidak lengkap:\n%s", block)
+	}
+	return hostPattern, ipPattern
+}
+
 func TestLoadTokenReadsEnvFile(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "cloudflare.env")
