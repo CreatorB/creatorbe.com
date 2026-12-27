@@ -1,6 +1,9 @@
 package site
 
-import "sort"
+import (
+	"cmp"
+	"slices"
+)
 
 type Profile struct {
 	SiteName      string
@@ -229,8 +232,8 @@ func pageData(baseURL string) PageData {
 	data := profile
 	data.SiteURL = baseURL
 	sorted := append([]App(nil), apps...)
-	sort.Slice(sorted, func(i, j int) bool {
-		return sorted[i].Name < sorted[j].Name
+	slices.SortFunc(sorted, func(a, b App) int {
+		return cmp.Compare(a.Name, b.Name)
 	})
 	return PageData{
 		Profile: data,

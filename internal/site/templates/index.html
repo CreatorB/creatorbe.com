@@ -104,11 +104,17 @@
         <div class="terminal-bar" aria-hidden="true"><i></i><i></i><i></i><span>~/creatorbe</span></div>
         <div class="terminal-body">
           <p class="cmd"><span class="prompt">$</span> {{.Hello.Command}}</p>
-          {{range .Hello.Lines}}<p class="hello-line">{{.}}</p>{{end}}
+          {{range .Hello.Lines}}
+          <p class="hello-line">{{.}}</p>
+          {{end}}
+          {{if .Apps}}
           <p class="cmd"><span class="prompt">$</span> ls</p>
           <ul class="ls-list">
-            {{range .Apps}}<li><a href="{{.URL}}" target="_blank" rel="noopener noreferrer" title="{{.Note}}">{{.Name}}</a></li>{{end}}
+            {{range .Apps}}
+            <li><a href="{{.URL}}" target="_blank" rel="noopener noreferrer" aria-label="{{.Name}} - {{.Note}}" title="{{.Note}}">{{.Name}}</a></li>
+            {{end}}
           </ul>
+          {{end}}
         </div>
       </div>
       <div class="terminal" role="group" aria-label="Introduction">

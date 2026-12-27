@@ -1,6 +1,7 @@
 package site
 
 import (
+	"cmp"
 	"compress/gzip"
 	"encoding/json"
 	"encoding/xml"
@@ -8,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -595,12 +597,19 @@ func TestHelloTerminalAndAppListing(t *testing.T) {
 		"Feel free to use the apps below, may they be useful for you.",
 		"jazakumullahu khayran wa barakallahufiikum",
 		`<span class="prompt">$</span> ls`,
-		`<a href="https://creatorbe.github.io/games/math-kids/" target="_blank" rel="noopener noreferrer" title="Math practice game for kids">game-math-kids</a>`,
-		`<a href="https://creatorbe.github.io/tools/markdown-cleaner/" target="_blank" rel="noopener noreferrer" title="Clean up Markdown text">markdown-cleaner</a>`,
 	}
 	for _, needle := range required {
 		if !strings.Contains(body, needle) {
 			t.Errorf("page is missing %q", needle)
+		}
+	}
+
+	for _, app := range apps {
+		if !strings.Contains(body, `href="`+app.URL+`"`) {
+			t.Errorf("app %q has no link to %s", app.Name, app.URL)
+		}
+		if !strings.Contains(body, `aria-label="`+app.Name+" - "+app.Note+`"`) {
+			t.Errorf("app %q has no accessible label with its note", app.Name)
 		}
 	}
 }
@@ -624,22 +633,56 @@ func TestHelloTerminalSitsBelowWordmarkAndBeforeIntroduction(t *testing.T) {
 }
 
 func TestAppListingIsAlphabetical(t *testing.T) {
+	data := pageData("https://creatorbe.com")
+	if len(data.Apps) != len(apps) {
+		t.Fatalf("apps count = %d, want %d", len(data.Apps), len(apps))
+	}
+	if !slices.IsSortedFunc(data.Apps, func(a, b App) int { return cmp.Compare(a.Name, b.Name) }) {
+		t.Errorf("app list is not alphabetical: %v", data.Apps)
+	}
+
 	recorder := httptest.NewRecorder()
 	newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
 	body := recorder.Body.String()
 
-	names := regexp.MustCompile(`>([a-z0-9-]+)</a>`).FindAllStringSubmatch(body, -1)
-	listed := []string{}
-	for _, match := range names {
-		if match[1] == "game-math-kids" || match[1] == "markdown-cleaner" {
-			listed = append(listed, match[1])
+	start := strings.Index(body, `<ul class="ls-list">`)
+	end := strings.Index(body, `</ul>`)
+	if start < 0 || end < start {
+		t.Fatal("app list markup missing")
+	}
+	list := body[start:end]
+
+	items := regexp.MustCompile(`<li><a href="([^"]+)"[^>]*>([^<]+)</a></li>`).FindAllStringSubmatch(list, -1)
+	if len(items) != len(data.Apps) {
+		t.Fatalf("listed apps = %d, want %d", len(items), len(data.Apps))
+	}
+	for i, item := range items {
+		if item[2] != data.Apps[i].Name {
+			t.Errorf("listed app %d = %q, want %q", i, item[2], data.Apps[i].Name)
+		}
+		if item[1] != data.Apps[i].URL {
+			t.Errorf("listed app %d links to %q, want %q", i, item[1], data.Apps[i].URL)
 		}
 	}
-	if len(listed) != 2 {
-		t.Fatalf("app links found = %v, want two entries", listed)
+}
+
+func TestEmptyAppListHidesLsLine(t *testing.T) {
+	original := apps
+	apps = nil
+	defer func() { apps = original }()
+
+	recorder := httptest.NewRecorder()
+	newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
+	body := recorder.Body.String()
+
+	if strings.Contains(body, `<span class="prompt">$</span> ls`) {
+		t.Error("the ls line must be hidden when there is no app")
 	}
-	if !sort.StringsAreSorted(listed) {
-		t.Errorf("app links are not alphabetical: %v", listed)
+	if strings.Contains(body, `class="ls-list"`) {
+		t.Error("the app list must be hidden when there is no app")
+	}
+	if !strings.Contains(body, "gcc hi.c -o hi &amp;&amp; ./hi") {
+		t.Error("the greeting must stay when there is no app")
 	}
 }
 

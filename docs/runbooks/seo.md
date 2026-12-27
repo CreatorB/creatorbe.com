@@ -15,6 +15,8 @@ All page content lives in `internal/site/content.go`. The template is
 | Contact links (CV, LinkedIn, WhatsApp, YouTube) | `links` |
 | Blog posts | `blogPosts` |
 | Closing quote | `quote` |
+| Greeting of the hello terminal | `hello` |
+| Apps listed by the `ls` line | `apps` |
 
 ## SEO rules in use
 
