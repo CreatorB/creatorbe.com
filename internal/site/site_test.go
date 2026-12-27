@@ -583,6 +583,66 @@ func TestRolesDesktopPlacement(t *testing.T) {
 	}
 }
 
+func TestHelloTerminalAndAppListing(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
+	body := recorder.Body.String()
+
+	required := []string{
+		`gcc hi.c -o hi &amp;&amp; ./hi`,
+		"Hello! Welcome to my corner of the internet.",
+		"Ahlan wa sahlan - glad you stopped by.",
+		"Feel free to use the apps below, may they be useful for you.",
+		"jazakumullahu khayran wa barakallahufiikum",
+		`<span class="prompt">$</span> ls`,
+		`<a href="https://creatorbe.github.io/games/math-kids/" target="_blank" rel="noopener noreferrer" title="Math practice game for kids">game-math-kids</a>`,
+		`<a href="https://creatorbe.github.io/tools/markdown-cleaner/" target="_blank" rel="noopener noreferrer" title="Clean up Markdown text">markdown-cleaner</a>`,
+	}
+	for _, needle := range required {
+		if !strings.Contains(body, needle) {
+			t.Errorf("page is missing %q", needle)
+		}
+	}
+}
+
+func TestHelloTerminalSitsBelowWordmarkAndBeforeIntroduction(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
+	body := recorder.Body.String()
+
+	wordmark := strings.Index(body, `<h1 class="name"`)
+	role := strings.Index(body, `class="role"`)
+	hello := strings.Index(body, `class="terminal terminal-hello"`)
+	intro := strings.Index(body, `aria-label="Introduction"`)
+
+	if wordmark < 0 || role < 0 || hello < 0 || intro < 0 {
+		t.Fatalf("missing parts: wordmark=%d role=%d hello=%d intro=%d", wordmark, role, hello, intro)
+	}
+	if !(wordmark < role && role < hello && hello < intro) {
+		t.Errorf("order is wrong: wordmark=%d role=%d hello=%d intro=%d", wordmark, role, hello, intro)
+	}
+}
+
+func TestAppListingIsAlphabetical(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
+	body := recorder.Body.String()
+
+	names := regexp.MustCompile(`>([a-z0-9-]+)</a>`).FindAllStringSubmatch(body, -1)
+	listed := []string{}
+	for _, match := range names {
+		if match[1] == "game-math-kids" || match[1] == "markdown-cleaner" {
+			listed = append(listed, match[1])
+		}
+	}
+	if len(listed) != 2 {
+		t.Fatalf("app links found = %v, want two entries", listed)
+	}
+	if !sort.StringsAreSorted(listed) {
+		t.Errorf("app links are not alphabetical: %v", listed)
+	}
+}
+
 func TestWwwRedirectsToApex(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/sitemap.xml", nil)

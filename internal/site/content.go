@@ -1,5 +1,7 @@
 package site
 
+import "sort"
+
 type Profile struct {
 	SiteName      string
 	SiteURL       string
@@ -54,11 +56,24 @@ type Quote struct {
 	Translation string
 }
 
+type Hello struct {
+	Command string
+	Lines   []string
+}
+
+type App struct {
+	Name string
+	URL  string
+	Note string
+}
+
 type PageData struct {
 	Profile Profile
 	Roles   []Role
 	Links   []Link
 	Quote   Quote
+	Hello   Hello
+	Apps    []App
 }
 
 var profile = Profile{
@@ -195,13 +210,34 @@ var quote = Quote{
 	Translation: "The believer loves people and is loved by people. There is no good in one who is neither loved nor loving. The best of people are those who are most beneficial to others.",
 }
 
+var hello = Hello{
+	Command: "gcc hi.c -o hi && ./hi",
+	Lines: []string{
+		"Hello! Welcome to my corner of the internet.",
+		"Ahlan wa sahlan - glad you stopped by.",
+		"Feel free to use the apps below, may they be useful for you.",
+		"Contributions are welcome - jazakumullahu khayran wa barakallahufiikum.",
+	},
+}
+
+var apps = []App{
+	{Name: "game-math-kids", URL: "https://creatorbe.github.io/games/math-kids/", Note: "Math practice game for kids"},
+	{Name: "markdown-cleaner", URL: "https://creatorbe.github.io/tools/markdown-cleaner/", Note: "Clean up Markdown text"},
+}
+
 func pageData(baseURL string) PageData {
 	data := profile
 	data.SiteURL = baseURL
+	sorted := append([]App(nil), apps...)
+	sort.Slice(sorted, func(i, j int) bool {
+		return sorted[i].Name < sorted[j].Name
+	})
 	return PageData{
 		Profile: data,
 		Roles:   roles,
 		Links:   links,
 		Quote:   quote,
+		Hello:   hello,
+		Apps:    sorted,
 	}
 }

@@ -100,6 +100,17 @@
     <div class="wrap">
       <h1 class="name" aria-label="{{.Profile.SiteName}}">{{template "wordmark"}}</h1>
       <p class="role"><span class="display-name">{{.Profile.DisplayName}}</span> <span class="sep">//</span> {{.Profile.Role}} <span class="sep">//</span> {{.Profile.Location}}</p>
+      <div class="terminal terminal-hello" role="group" aria-label="Welcome and available apps">
+        <div class="terminal-bar" aria-hidden="true"><i></i><i></i><i></i><span>~/creatorbe</span></div>
+        <div class="terminal-body">
+          <p class="cmd"><span class="prompt">$</span> {{.Hello.Command}}</p>
+          {{range .Hello.Lines}}<p class="hello-line">{{.}}</p>{{end}}
+          <p class="cmd"><span class="prompt">$</span> ls</p>
+          <ul class="ls-list">
+            {{range .Apps}}<li><a href="{{.URL}}" target="_blank" rel="noopener noreferrer" title="{{.Note}}">{{.Name}}</a></li>{{end}}
+          </ul>
+        </div>
+      </div>
       <div class="terminal" role="group" aria-label="Introduction">
         <div class="terminal-bar" aria-hidden="true"><i></i><i></i><i></i><span>~/creatorbe</span></div>
         <div class="terminal-body">

@@ -283,6 +283,38 @@ main,
   font-weight: 700;
 }
 
+.terminal + .terminal {
+  margin-top: 18px;
+}
+
+.hello-line {
+  color: var(--text);
+}
+
+.ls-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 26px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.ls-list a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.ls-list a:hover,
+.ls-list a:focus-visible {
+  text-decoration: underline;
+  box-shadow: var(--glow);
+}
+
 .tagline {
   position: relative;
   color: var(--accent);
