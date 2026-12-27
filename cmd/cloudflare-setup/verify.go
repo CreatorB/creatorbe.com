@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -22,9 +23,33 @@ type verifier struct {
 }
 
 func newVerifier() *verifier {
+	resolver := &net.Resolver{
+		PreferGo: true,
+		Dial: func(ctx context.Context, network, address string) (net.Conn, error) {
+			dialer := net.Dialer{Timeout: 8 * time.Second}
+			return dialer.DialContext(ctx, "udp", "8.8.8.8:53")
+		},
+	}
+	dialer := &net.Dialer{Timeout: 10 * time.Second}
 	return &verifier{
 		client: &http.Client{
 			Timeout: 20 * time.Second,
+			Transport: &http.Transport{
+				DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+					host, port, err := net.SplitHostPort(address)
+					if err != nil {
+						return nil, err
+					}
+					addresses, err := resolver.LookupIP(ctx, "ip", host)
+					if err != nil {
+						return nil, err
+					}
+					if len(addresses) == 0 {
+						return nil, fmt.Errorf("tidak ada alamat untuk %s", host)
+					}
+					return dialer.DialContext(ctx, network, net.JoinHostPort(addresses[0].String(), port))
+				},
+			},
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
 				return http.ErrUseLastResponse
 			},
@@ -120,9 +145,37 @@ func (v *verifier) checkContentType(ctx context.Context, name, target, wantType 
 	return result
 }
 
+func (v *verifier) checkNameservers(ctx context.Context, zone string) checkResult {
+	result := checkResult{Name: "dns di delegasi ke cloudflare", Target: zone, Expected: "nameserver cloudflare.com"}
+	resolver := &net.Resolver{
+		PreferGo: true,
+		Dial: func(ctx context.Context, network, address string) (net.Conn, error) {
+			dialer := net.Dialer{Timeout: 8 * time.Second}
+			return dialer.DialContext(ctx, "udp", "8.8.8.8:53")
+		},
+	}
+	records, err := resolver.LookupNS(ctx, zone)
+	if err != nil {
+		result.Actual = "error: " + err.Error()
+		return result
+	}
+	names := []string{}
+	for _, record := range records {
+		names = append(names, record.Host)
+	}
+	result.Actual = strings.Join(names, ", ")
+	for _, name := range names {
+		if strings.Contains(strings.ToLower(name), "cloudflare.com") {
+			result.OK = true
+		}
+	}
+	return result
+}
+
 func verifySite(ctx context.Context, zone string) []checkResult {
 	v := newVerifier()
 	results := []checkResult{
+		v.checkNameservers(ctx, zone),
 		v.checkStatus(ctx, "apex https", "https://"+zone+"/", http.StatusOK, ""),
 		v.checkHeader(ctx, "trafik lewat cloudflare", "https://"+zone+"/", "Cf-Ray"),
 		v.checkStatus(ctx, "http ke https", "http://"+zone+"/", http.StatusMovedPermanently, "https://"+zone),
