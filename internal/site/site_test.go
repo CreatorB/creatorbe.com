@@ -409,11 +409,16 @@ func TestAppListLinksBlink(t *testing.T) {
 	handler.ServeHTTP(style, httptest.NewRequest(http.MethodGet, "/static/style.css", nil))
 	css := style.Body.String()
 
-	if !strings.Contains(css, "@keyframes ls-blink") {
-		t.Error("stylesheet has no ls-blink keyframes")
+	for _, needle := range []string{"@keyframes ls-pulse", "@keyframes ls-caret"} {
+		if !strings.Contains(css, needle) {
+			t.Errorf("stylesheet has no %s keyframes", needle)
+		}
 	}
-	if !strings.Contains(css, "animation: ls-blink") {
-		t.Error("app links must blink")
+	if !strings.Contains(css, "animation: ls-pulse") {
+		t.Error("app link names must pulse to invite a click")
+	}
+	if !strings.Contains(css, "animation: ls-caret") {
+		t.Error("app link cursors must blink to invite a click")
 	}
 	reduced := strings.Index(css, "@media (prefers-reduced-motion: reduce)")
 	if reduced < 0 {
@@ -750,7 +755,7 @@ func TestAppListingIsAlphabetical(t *testing.T) {
 	}
 	list := body[start:end]
 
-	items := regexp.MustCompile(`<li><a href="([^"]+)"[^>]*>([^<]+)</a></li>`).FindAllStringSubmatch(list, -1)
+	items := regexp.MustCompile(`<li><a href="([^"]+)"[^>]*><span class="ls-name"><span class="ls-text">([a-z0-9-]+)`).FindAllStringSubmatch(list, -1)
 	if len(items) != len(data.Apps) {
 		t.Fatalf("listed apps = %d, want %d", len(items), len(data.Apps))
 	}

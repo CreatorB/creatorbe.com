@@ -131,7 +131,7 @@
           <p class="cmd"><span class="prompt">$</span> ls</p>
           <ul class="ls-list">
             {{range .Apps}}
-            <li><a href="{{.URL}}" target="_blank" rel="noopener noreferrer" aria-label="{{.Name}} - {{.Note}}" title="{{.Note}}">{{.Name}}</a></li>
+            <li><a href="{{.URL}}" target="_blank" rel="noopener noreferrer" aria-label="{{.Name}} - {{.Note}}"><span class="ls-name"><span class="ls-text">{{.Name}}</span><span class="ls-caret" aria-hidden="true"></span><span class="ls-arrow" aria-hidden="true">↗</span></span><span class="ls-note"># {{.Note}}</span></a></li>
             {{end}}
           </ul>
           {{end}}
