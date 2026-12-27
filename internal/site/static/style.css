@@ -7,11 +7,11 @@
   --text: #c9f5dc;
   --muted: #7fa892;
   --accent: #00ff9c;
-  --accent-dim: #4db98a;
   --accent-hi: #7dffc4;
   --accent-ink: #00170c;
   --rust: #f46623;
   --glow: 0 0 18px rgba(0, 255, 156, 0.35);
+  --ls-glow: 0 0 12px rgba(0, 255, 156, 0.45);
   --canvas-node: rgba(0, 255, 156, 0.7);
   --canvas-line: 0, 255, 156;
   --mono: ui-monospace, "SFMono-Regular", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
@@ -28,11 +28,11 @@
   --text: #0f2a1c;
   --muted: #4d6b5b;
   --accent: #007a48;
-  --accent-dim: #4f9a7b;
-  --accent-hi: #009e63;
+  --accent-hi: #005c35;
   --accent-ink: #ffffff;
   --rust: #b7410e;
   --glow: none;
+  --ls-glow: 0 0 10px rgba(0, 122, 72, 0.28);
   --canvas-node: rgba(0, 122, 72, 0.55);
   --canvas-line: 0, 122, 72;
   color-scheme: light;
@@ -382,7 +382,6 @@ main,
   color: var(--accent);
   font-weight: 700;
   text-decoration: none;
-  animation: ls-pulse 3.2s ease-in-out infinite;
 }
 
 .ls-name {
@@ -395,6 +394,7 @@ main,
 .ls-text {
   position: relative;
   display: inline-block;
+  animation: ls-pulse 3.2s ease-in-out infinite;
 }
 
 .ls-text::after {
@@ -438,8 +438,13 @@ main,
 
 .ls-list a:hover,
 .ls-list a:focus-visible {
-  animation: none;
   color: var(--accent-hi);
+}
+
+.ls-list a:hover .ls-text,
+.ls-list a:focus-visible .ls-text {
+  animation: none;
+  text-shadow: var(--ls-glow);
 }
 
 .ls-list a:hover .ls-text::after,
@@ -461,11 +466,11 @@ main,
 @keyframes ls-pulse {
   0%,
   100% {
-    color: var(--accent);
+    text-shadow: none;
   }
 
   50% {
-    color: var(--accent-dim);
+    text-shadow: var(--ls-glow);
   }
 }
 
@@ -896,6 +901,7 @@ main:focus {
   }
 
   .ls-list a,
+  .ls-text,
   .ls-text::after,
   .ls-caret {
     animation: none;
