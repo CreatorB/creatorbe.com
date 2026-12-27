@@ -147,3 +147,17 @@ func originLockBlock(zone string, cidrs []string) (string, error) {
 	builder.WriteString("# END h4ck-cloudflare-origin\n")
 	return builder.String(), nil
 }
+
+func originLockHeaderBlock(zone string) string {
+	host := strings.ReplaceAll(zone, ".", "\\.")
+	var builder strings.Builder
+	builder.WriteString("# BEGIN h4ck-cloudflare-only\n")
+	builder.WriteString("# Menolak request yang tidak membawa header CF-Ray, jadi tidak datang dari Cloudflare.\n")
+	builder.WriteString("# Backup .htaccess sebelum menempel blok ini.\n")
+	builder.WriteString("RewriteEngine On\n")
+	builder.WriteString("RewriteCond %{HTTP_HOST} ^(www\\.)?" + host + "$ [NC]\n")
+	builder.WriteString("RewriteCond %{HTTP:CF-Ray} ^$ [NC]\n")
+	builder.WriteString("RewriteRule ^ - [F,L]\n")
+	builder.WriteString("# END h4ck-cloudflare-only\n")
+	return builder.String()
+}

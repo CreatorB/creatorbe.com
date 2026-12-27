@@ -13,14 +13,15 @@ import (
 )
 
 type options struct {
-	token     string
-	tokenFile string
-	zone      string
-	originIP  string
-	steps     string
-	apply     bool
-	report    string
-	skipBot   bool
+	token            string
+	tokenFile        string
+	zone             string
+	originIP         string
+	steps            string
+	apply            bool
+	report           string
+	skipBot          bool
+	originLockIPList bool
 }
 
 type stepReport struct {
@@ -51,6 +52,7 @@ func parseOptions() options {
 	flag.BoolVar(&opts.apply, "apply", false, "jalankan perubahan; tanpa flag ini hanya menampilkan rencana")
 	flag.StringVar(&opts.report, "report", "", "tulis laporan JSON ke berkas ini")
 	flag.BoolVar(&opts.skipBot, "skip-bot", false, "lewati pengaturan bot fight mode")
+	flag.BoolVar(&opts.originLockIPList, "origin-lock-ip-list", false, "cetak blok kunci origin berbasis daftar IP Cloudflare, bukan header CF-Ray")
 	flag.Parse()
 	return opts
 }
@@ -127,12 +129,23 @@ func run(opts options) error {
 		if err != nil {
 			return fmt.Errorf("gagal mengambil daftar IP Cloudflare: %w", err)
 		}
-		block, err := originLockBlock(opts.zone, v4)
-		if err != nil {
-			return err
+		fmt.Println("PERINGATAN: jangan menempel blok daftar IP tanpa mengukur REMOTE_ADDR di origin.")
+		fmt.Println("Pada hosting cPanel yang memakai proxy depan, REMOTE_ADDR selalu berisi IP proxy,")
+		fmt.Println("bukan IP peer. Blokir berbasis daftar IP Cloudflare akan menolak semua traffic.")
+		fmt.Println("Ukur dulu dengan file PHP sementara: REMOTE_ADDR, HTTP_CF_CONNECTING_IP, HTTP_X_FORWARDED_FOR.")
+		fmt.Println()
+		if opts.originLockIPList {
+			block, err := originLockBlock(opts.zone, v4)
+			if err != nil {
+				return err
+			}
+			fmt.Println(block)
+			fmt.Printf("# IPv6 Cloudflare (%d blok) tidak dipasang di .htaccess; origin memakai A record IPv4.\n", len(v6))
+			return nil
 		}
-		fmt.Println(block)
-		fmt.Printf("# IPv6 Cloudflare (%d blok) tidak dipasang di .htaccess; origin memakai A record IPv4.\n", len(v6))
+		fmt.Println(originLockHeaderBlock(opts.zone))
+		fmt.Println("# Pakai --origin-lock-ip-list hanya bila REMOTE_ADDR di origin sudah terbukti")
+		fmt.Println("# sama dengan IP peer dan berada di salah satu blok IP Cloudflare di atas.")
 		return nil
 	}
 

@@ -417,6 +417,22 @@ func TestPlanDNSMatchesFqdnRecords(t *testing.T) {
 	}
 }
 
+func TestOriginLockHeaderBlockRequiresCfRay(t *testing.T) {
+	block := originLockHeaderBlock("creatorbe.com")
+	if !strings.Contains(block, "RewriteCond %{HTTP:CF-Ray} ^$ [NC]") {
+		t.Fatalf("blok harus menolak request tanpa header CF-Ray:\n%s", block)
+	}
+	if !strings.Contains(block, "RewriteCond %{HTTP_HOST} ^(www\\.)?creatorbe\\.com$ [NC]") {
+		t.Fatalf("blok harus membatasi host apex dan www:\n%s", block)
+	}
+	if !strings.Contains(block, "RewriteRule ^ - [F,L]") {
+		t.Fatalf("blok harus menolak request:\n%s", block)
+	}
+	if strings.Contains(block, "[OR]") {
+		t.Fatalf("blok tidak boleh memakai rantai OR:\n%s", block)
+	}
+}
+
 func TestLoadTokenReadsEnvFile(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "cloudflare.env")
