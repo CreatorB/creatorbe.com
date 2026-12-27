@@ -120,7 +120,7 @@ Pastikan URL di purge ditulis persis sama dengan URL yang diakses, wildcard tida
 dipakai. Cek hasilnya:
 
 ```bash
-curl -s https://creatorbe.com/static/style.css | grep -c 'ls-blink'   # harus > 0
+curl -s https://creatorbe.com/static/style.css | grep -c 'ls-pulse'   # harus > 0
 ```
 
 ## Troubleshooting
