@@ -938,3 +938,106 @@ func TestOpenAppUnknownSlugReturns404(t *testing.T) {
 		t.Errorf("Location = %q, want no redirect", location)
 	}
 }
+
+func TestOpenAppHostileSlugDoesNotRedirect(t *testing.T) {
+	for _, slug := range []string{"evil.example", "GAME-BE-MATHR", "game-be-mathr%00", "game-be-mathr/extra", "..%2f..%2fetc"} {
+		recorder := httptest.NewRecorder()
+		newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/open/"+slug, nil))
+		if recorder.Code != http.StatusNotFound {
+			t.Errorf("status for /open/%s = %d, want 404", slug, recorder.Code)
+		}
+		if location := recorder.Header().Get("Location"); location != "" {
+			t.Errorf("Location for /open/%s = %q, want no redirect", slug, location)
+		}
+	}
+}
+
+func TestOpenAppNeverRedirectsToAnotherHost(t *testing.T) {
+	for _, slug := range []string{"https://evil.example", "//evil.example", "evil.example"} {
+		recorder := httptest.NewRecorder()
+		newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/open/"+slug, nil))
+		location := recorder.Header().Get("Location")
+		if location == "" {
+			continue
+		}
+		if !strings.HasPrefix(location, "/") || strings.Contains(location, "://") {
+			t.Errorf("Location for /open/%s = %q, want a path on this host", slug, location)
+		}
+	}
+}
+
+func TestOpenAppUnknownSlugUsesTheSameNotFoundBody(t *testing.T) {
+	open := httptest.NewRecorder()
+	newTestServer().ServeHTTP(open, httptest.NewRequest(http.MethodGet, "/open/tidak-ada", nil))
+	missing := httptest.NewRecorder()
+	newTestServer().ServeHTTP(missing, httptest.NewRequest(http.MethodGet, "/tidak-ada", nil))
+	if open.Body.String() != missing.Body.String() {
+		t.Errorf("open 404 body = %q, want %q", open.Body.String(), missing.Body.String())
+	}
+}
+
+func TestOpenAppRedirectIsNotCached(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/open/game-be-mathr", nil))
+	if cache := recorder.Header().Get("Cache-Control"); cache != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store", cache)
+	}
+}
+
+func TestOpenAppKeepsFirstDuplicateParameter(t *testing.T) {
+	query := openLocation(t, "/open/game-be-mathr?from=1&from=2").Query()
+	if query.Get("from") != "1" {
+		t.Errorf("from = %q, want 1", query.Get("from"))
+	}
+}
+
+func TestOpenSettingsRules(t *testing.T) {
+	cases := []struct {
+		query string
+		want  string
+	}{
+		{"", ""},
+		{"from=1&to=100", "from=1&to=100"},
+		{"from=0", ""},
+		{"from=101", ""},
+		{"from=abc", ""},
+		{"from=%0d%0aX-Evil:%201", ""},
+		{"next=https://evil.example", ""},
+		{"mix=1", "mix=1"},
+		{"mix=0", "mix=0"},
+		{"mix=true", "mix=1"},
+		{"mix=false", "mix=0"},
+		{"mix=1&mix=0", "mix=1"},
+		{"mix=maybe", ""},
+		{"ops=add,pow,subtract", "ops=add%2Csubtract"},
+		{"ops=pow", ""},
+		{"mode=end", "mode=end"},
+		{"mode=acak", ""},
+		{"fmt=essay", "fmt=essay"},
+		{"fmt=pdf", ""},
+		{"timer=count", "timer=count"},
+		{"timer=countdown", ""},
+		{"limit=60", "limit=60"},
+		{"limit=180", "limit=180"},
+		{"limit=45", ""},
+		{"score=0/5", "score=0%2F5"},
+		{"score=5/3", ""},
+		{"score=0/0", ""},
+		{"score=5", ""},
+		{"range=1-10", "from=1&to=10"},
+		{"range=0-10", ""},
+		{"range=1-200", ""},
+		{"range=20-30&from=7", "from=20&to=30"},
+		{"timer=60", "limit=60&timer=count"},
+		{"timer=60&limit=180", "limit=60&timer=count"},
+	}
+	for _, item := range cases {
+		values, err := url.ParseQuery(item.query)
+		if err != nil {
+			t.Fatalf("query %q is not parsable: %v", item.query, err)
+		}
+		if got := openSettings(values).Encode(); got != item.want {
+			t.Errorf("openSettings(%q) = %q, want %q", item.query, got, item.want)
+		}
+	}
+}

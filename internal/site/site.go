@@ -125,10 +125,11 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 func (s *Server) openApp(w http.ResponseWriter, r *http.Request) {
 	target, ok := openTargets[r.PathValue("slug")]
 	if !ok {
-		http.Error(w, "not found", http.StatusNotFound)
+		http.NotFound(w, r)
 		return
 	}
 	settings := openSettings(r.URL.Query())
+	w.Header().Set("Cache-Control", "no-store")
 	if len(settings) == 0 {
 		http.Redirect(w, r, target, http.StatusFound)
 		return
@@ -187,21 +188,13 @@ func openSettings(values url.Values) url.Values {
 	}
 
 	if from, to, ok := openRangeAlias(values.Get("range")); ok {
-		if _, ok := settings["from"]; !ok {
-			settings.Set("from", strconv.Itoa(from))
-		}
-		if _, ok := settings["to"]; !ok {
-			settings.Set("to", strconv.Itoa(to))
-		}
+		settings.Set("from", strconv.Itoa(from))
+		settings.Set("to", strconv.Itoa(to))
 	}
 
 	if timerSeconds > 0 {
-		if _, ok := settings["timer"]; !ok {
-			settings.Set("timer", "count")
-		}
-		if _, ok := settings["limit"]; !ok {
-			settings.Set("limit", strconv.Itoa(timerSeconds))
-		}
+		settings.Set("timer", "count")
+		settings.Set("limit", strconv.Itoa(timerSeconds))
 	}
 
 	return settings
