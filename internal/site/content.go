@@ -223,8 +223,8 @@ var hello = Hello{
 }
 
 var apps = []App{
-	{Name: "game-math-kids", URL: "https://creatorbe.github.io/games/math-kids/", Note: "Math practice game for kids"},
-	{Name: "markdown-cleaner", URL: "https://creatorbe.github.io/tools/markdown-cleaner/", Note: "Clean up Markdown text"},
+	{Name: "be-cleanr-markdown", URL: "https://creatorbe.github.io/tools/be-cleanr-markdown/", Note: "Clean up Markdown text in the browser"},
+	{Name: "game-be-mathr", URL: "https://creatorbe.github.io/games/be-mathr/", Note: "Number practice game for kids"},
 }
 
 func pageData(baseURL string) PageData {
