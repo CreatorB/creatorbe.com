@@ -380,6 +380,43 @@ func TestThemePickerOffersLightDarkSystem(t *testing.T) {
 	}
 }
 
+func TestThemeMenuPanelIsOpaqueAndActiveItemIsNotFilled(t *testing.T) {
+	handler := newTestServer()
+	style := httptest.NewRecorder()
+	handler.ServeHTTP(style, httptest.NewRequest(http.MethodGet, "/static/style.css", nil))
+	css := style.Body.String()
+
+	start := strings.Index(css, ".theme-menu {")
+	if start < 0 {
+		t.Fatal("stylesheet has no .theme-menu rule")
+	}
+	rule := css[start:]
+	if end := strings.Index(rule, "}"); end >= 0 {
+		rule = rule[:end]
+	}
+	if !strings.Contains(rule, "background: var(--bg)") {
+		t.Errorf("the theme menu panel must be opaque so it does not bleed over the hero wordmark: %q", rule)
+	}
+	if strings.Contains(rule, "backdrop-filter") {
+		t.Errorf("the theme menu panel must not blur the content behind it: %q", rule)
+	}
+
+	active := strings.Index(css, ".theme-menu button[aria-checked=\"true\"]")
+	if active < 0 {
+		t.Fatal("stylesheet has no rule for the active theme menu item")
+	}
+	activeRule := css[active:]
+	if end := strings.Index(activeRule, "}"); end >= 0 {
+		activeRule = activeRule[:end]
+	}
+	if strings.Contains(activeRule, "background: var(--accent)") {
+		t.Errorf("the active theme item must not be a solid accent block: %q", activeRule)
+	}
+	if !strings.Contains(activeRule, "border-color: var(--accent)") {
+		t.Errorf("the active theme item must be marked with an accent border: %q", activeRule)
+	}
+}
+
 func TestThemeMenuIsHiddenByDefault(t *testing.T) {
 	handler := newTestServer()
 	page := httptest.NewRecorder()
