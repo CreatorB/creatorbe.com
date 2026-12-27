@@ -23,7 +23,11 @@
     var buttons = document.querySelectorAll('[data-theme-choice]');
     for (var i = 0; i < buttons.length; i++) {
       var active = buttons[i].getAttribute('data-theme-choice') === mode;
-      buttons[i].setAttribute('aria-pressed', active ? 'true' : 'false');
+      buttons[i].setAttribute('aria-checked', active ? 'true' : 'false');
+    }
+    var trigger = document.getElementById('theme-menu-button');
+    if (trigger) {
+      trigger.setAttribute('data-mode', mode);
     }
   }
 
@@ -39,10 +43,42 @@
 
   applyTheme(storedMode(), false);
 
+  var themeButton = document.getElementById('theme-menu-button');
+  var themeMenu = document.getElementById('theme-menu');
+
+  function setMenuOpen(open) {
+    if (!themeButton || !themeMenu) {
+      return;
+    }
+    themeMenu.hidden = !open;
+    themeButton.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  if (themeButton && themeMenu) {
+    themeButton.addEventListener('click', function (event) {
+      event.stopPropagation();
+      setMenuOpen(themeMenu.hidden);
+    });
+    document.addEventListener('click', function (event) {
+      if (!themeMenu.hidden && !themeMenu.contains(event.target)) {
+        setMenuOpen(false);
+      }
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+      }
+    });
+  }
+
   var themeButtons = document.querySelectorAll('[data-theme-choice]');
   for (var t = 0; t < themeButtons.length; t++) {
     themeButtons[t].addEventListener('click', function (event) {
       applyTheme(event.currentTarget.getAttribute('data-theme-choice'), true);
+      setMenuOpen(false);
+      if (themeButton) {
+        themeButton.focus();
+      }
     });
   }
 

@@ -356,14 +356,50 @@ func TestThemePickerOffersLightDarkSystem(t *testing.T) {
 			t.Errorf("theme picker has no %s icon", icon)
 		}
 	}
-	if !strings.Contains(body, `aria-pressed="false"`) {
-		t.Error("theme buttons must expose aria-pressed")
+	if !strings.Contains(body, `aria-checked="false"`) {
+		t.Error("theme menu items must expose aria-checked")
+	}
+	if !strings.Contains(body, `id="theme-menu-button"`) {
+		t.Error("theme picker must have one trigger button")
+	}
+	if !strings.Contains(body, `aria-haspopup="true"`) {
+		t.Error("theme trigger must open a menu")
+	}
+	if !strings.Contains(body, `aria-expanded="false"`) {
+		t.Error("theme trigger must expose aria-expanded")
+	}
+	if !strings.Contains(body, `id="theme-menu"`) {
+		t.Error("theme picker must have a menu container")
 	}
 	if !strings.Contains(body, "prefers-color-scheme: light") {
 		t.Error("the inline bootstrap must resolve the system preference")
 	}
 	if !strings.Contains(body, "data-theme-mode") {
 		t.Error("the inline bootstrap must record the chosen mode")
+	}
+}
+
+func TestThemeMenuIsHiddenByDefault(t *testing.T) {
+	handler := newTestServer()
+	page := httptest.NewRecorder()
+	handler.ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/", nil))
+	body := page.Body.String()
+
+	start := strings.Index(body, `<div class="theme-menu"`)
+	if start < 0 {
+		t.Fatal("theme menu markup missing")
+	}
+	menu := body[start:]
+	end := strings.Index(menu, ">")
+	if !strings.Contains(menu[:end], "hidden") {
+		t.Errorf("the theme menu must be hidden until it is opened: %q", menu[:end])
+	}
+
+	style := httptest.NewRecorder()
+	handler.ServeHTTP(style, httptest.NewRequest(http.MethodGet, "/static/style.css", nil))
+	css := style.Body.String()
+	if !strings.Contains(css, "[hidden]") {
+		t.Error("stylesheet must hide elements with the hidden attribute")
 	}
 }
 
