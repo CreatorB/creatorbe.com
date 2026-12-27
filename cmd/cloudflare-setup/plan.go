@@ -148,6 +148,41 @@ func duplicateRecords(existing []dnsRecord) []string {
 	return notes
 }
 
+func planSPF(existing []dnsRecord, target dnsTarget, zone string) []dnsAction {
+	actions := []dnsAction{}
+	match := dnsRecord{}
+	found := false
+	for _, record := range existing {
+		if record.Type != "TXT" || relativeName(record.Name, zone) != target.Name {
+			continue
+		}
+		if !strings.Contains(strings.ToLower(record.Content), "v=spf1") {
+			continue
+		}
+		match = record
+		found = true
+		break
+	}
+	switch {
+	case found && match.Content == target.Content:
+		actions = append(actions, dnsAction{
+			Kind: dnsKeep, Type: "TXT", Name: target.Name,
+			From: match.Content, To: target, Reason: "SPF sudah sesuai", RecordID: match.ID,
+		})
+	case found:
+		actions = append(actions, dnsAction{
+			Kind: dnsUpdate, Type: "TXT", Name: target.Name,
+			From: match.Content, To: target, Reason: "isi SPF berbeda", RecordID: match.ID,
+		})
+	default:
+		actions = append(actions, dnsAction{
+			Kind: dnsCreate, Type: "TXT", Name: target.Name,
+			To: target, Reason: "record SPF belum ada",
+		})
+	}
+	return actions
+}
+
 type phasePlan struct {
 	Phase       string
 	Foreign     []map[string]any

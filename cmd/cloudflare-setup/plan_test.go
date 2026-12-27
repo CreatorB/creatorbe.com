@@ -471,3 +471,41 @@ func TestLoadTokenFailsWhenMissing(t *testing.T) {
 		t.Fatal("harus gagal saat berkas token tidak ada")
 	}
 }
+
+func TestPlanSPFMatchesExistingRecord(t *testing.T) {
+	existing := []dnsRecord{
+		{ID: "t1", Type: "TXT", Name: "creatorbe.com", Content: "\"v=spf1 +a +mx ~all\""},
+		{ID: "t2", Type: "TXT", Name: "_dmarc.creatorbe.com", Content: "\"v=DMARC1; p=none;\""},
+	}
+	target := spfTarget("1.2.3.4")
+	actions := planSPF(existing, target, "creatorbe.com")
+	if len(actions) != 1 {
+		t.Fatalf("harus ada 1 aksi, dapat %d", len(actions))
+	}
+	if actions[0].Kind != dnsUpdate {
+		t.Fatalf("SPF yang berbeda harus di-update, dapat %s", actions[0].Kind)
+	}
+	if actions[0].RecordID != "t1" {
+		t.Fatalf("id record SPF salah: %s", actions[0].RecordID)
+	}
+}
+
+func TestPlanSPFKeepsMatchingRecord(t *testing.T) {
+	target := spfTarget("1.2.3.4")
+	existing := []dnsRecord{{ID: "t1", Type: "TXT", Name: "creatorbe.com", Content: target.Content}}
+	actions := planSPF(existing, target, "creatorbe.com")
+	if actions[0].Kind != dnsKeep {
+		t.Fatalf("SPF yang sama harus di-keep, dapat %s", actions[0].Kind)
+	}
+}
+
+func TestPlanSPFNeverTouchesDmarc(t *testing.T) {
+	existing := []dnsRecord{
+		{ID: "t2", Type: "TXT", Name: "_dmarc.creatorbe.com", Content: "\"v=DMARC1; p=none;\""},
+		{ID: "t3", Type: "TXT", Name: "default._domainkey.creatorbe.com", Content: "\"v=DKIM1; k=rsa; p=abc\""},
+	}
+	actions := planSPF(existing, spfTarget("1.2.3.4"), "creatorbe.com")
+	if len(actions) != 1 || actions[0].Kind != dnsCreate {
+		t.Fatalf("harus hanya membuat SPF baru, dapat %v", actions)
+	}
+}

@@ -59,6 +59,14 @@ func dnsTargets(zone, originIP string) []dnsTarget {
 	return targets
 }
 
+func spfTarget(originIP string) dnsTarget {
+	return dnsTarget{
+		Type:    "TXT",
+		Name:    "@",
+		Content: "\"v=spf1 +mx +ip4:" + originIP + " include:relay.mailbaby.net ~all\"",
+	}
+}
+
 func zoneSettingTargets() []zoneSetting {
 	return []zoneSetting{
 		{ID: "ssl", Value: "strict"},

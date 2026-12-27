@@ -48,7 +48,7 @@ func parseOptions() options {
 	flag.StringVar(&opts.tokenFile, "token-file", defaultTokenFile, "berkas .env yang memuat CLOUDFLARE_API_TOKEN")
 	flag.StringVar(&opts.zone, "zone", "creatorbe.com", "nama zone yang dikelola")
 	flag.StringVar(&opts.originIP, "origin-ip", "103.178.146.156", "IP hosting cPanel sebagai target record A")
-	flag.StringVar(&opts.steps, "steps", "dns,ssl,rules,bot,verify", "langkah yang dijalankan, dipisah koma")
+	flag.StringVar(&opts.steps, "steps", "dns,ssl,rules,bot,mail,verify", "langkah yang dijalankan, dipisah koma")
 	flag.BoolVar(&opts.apply, "apply", false, "jalankan perubahan; tanpa flag ini hanya menampilkan rencana")
 	flag.StringVar(&opts.report, "report", "", "tulis laporan JSON ke berkas ini")
 	flag.BoolVar(&opts.skipBot, "skip-bot", false, "lewati pengaturan bot fight mode")
@@ -152,7 +152,7 @@ func run(opts options) error {
 	needsAPI := false
 	for _, step := range steps {
 		switch step {
-		case "dns", "ssl", "rules", "bot":
+		case "dns", "ssl", "rules", "bot", "mail":
 			needsAPI = true
 		}
 	}
@@ -197,6 +197,8 @@ func run(opts options) error {
 			report = stepRules(ctx, api, zone.ID, opts)
 		case "bot":
 			report = stepBot(ctx, api, zone.ID, opts)
+		case "mail":
+			report = stepMail(ctx, api, zone.ID, opts)
 		case "verify":
 			report = stepVerify(ctx, zone.Name)
 		default:
@@ -435,6 +437,46 @@ func stepBot(ctx context.Context, api *client, zoneID string, opts options) step
 	}
 	report.Detail = append(report.Detail, "fight_mode = false")
 	report.OK = true
+	return report
+}
+
+func stepMail(ctx context.Context, api *client, zoneID string, opts options) stepReport {
+	report := stepReport{Step: "mail", Fatal: true}
+	existing, err := api.listDNS(ctx, zoneID)
+	if err != nil {
+		report.Errors = append(report.Errors, err.Error())
+		return report
+	}
+	target := spfTarget(opts.originIP)
+	for _, action := range planSPF(existing, target, opts.zone) {
+		line := action.String()
+		if action.Kind == dnsKeep {
+			report.Detail = append(report.Detail, line)
+			continue
+		}
+		if !opts.apply {
+			report.Detail = append(report.Detail, line)
+			continue
+		}
+		record := dnsRecord{
+			Type: target.Type, Name: target.Name, Content: target.Content,
+			TTL: 1, Proxied: false,
+		}
+		if action.Kind == dnsUpdate {
+			if err := api.updateDNS(ctx, zoneID, action.RecordID, record); err != nil {
+				report.Errors = append(report.Errors, err.Error())
+				continue
+			}
+		} else {
+			if _, err := api.createDNS(ctx, zoneID, record); err != nil {
+				report.Errors = append(report.Errors, err.Error())
+				continue
+			}
+		}
+		report.Detail = append(report.Detail, line)
+	}
+	report.Detail = append(report.Detail, "record TXT lain (DMARC, DKIM, _acme-challenge) tidak disentuh")
+	report.OK = len(report.Errors) == 0
 	return report
 }
 
