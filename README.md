@@ -56,7 +56,8 @@ and 360x760 at 2x (mobile) in both themes into `docs/screenshots/`.
 | `internal/site/site_test.go` | Handler, SEO, gzip, header, and asset tests. |
 | `scripts/build.sh` | Builds the local and the Linux amd64 binaries. |
 | `scripts/deploy.sh` | Deployment plan plus verification commands, supports `--dry-run`. |
-| `scripts/keepalive.sh` | Health check that restarts the binary on the hosting; run by cron. |
+| `scripts/supervisor.sh` | Supervisor: adopts the running binary, restarts it when it dies. |
+| `scripts/supervisor-start.sh` | Starter for cron: starts the supervisor only when none is running. |
 | `docs/runbooks/deploy.md` | Manual deployment to the cPanel hosting. |
 | `docs/runbooks/seo.md` | How to edit the page content and keep the SEO intact. |
 | `docs/screenshots/` | README screenshots, desktop and mobile in both themes. |
@@ -103,7 +104,8 @@ uploaded through a GitHub release. Branch flow: `dev` -> `staging` -> `main`. Th
    cp -p /home/creatorb/creatorbe.com /home/creatorb/creatorbe.com.prev
    mv -f /home/creatorb/creatorbe.com.new /home/creatorb/creatorbe.com
    kill $(ps -eo pid,args | awk '/[c]reatorbe.com -addr 127.0.0.1:8899/ {print $1}')
-   sh /home/creatorb/creatorbe-keepalive.sh; echo "exit=$?"
+   sh /home/creatorb/creatorbe-supervisor-start.sh; echo "exit=$?"
+   sleep 12; curl -s http://127.0.0.1:8899/healthz
    ```
 4. Verify: `curl -s https://creatorbe.com/healthz`, then open the site on a phone and a
    desktop. `https://creatorbe.com/terminal.php` must still show the PHP login page.
@@ -118,7 +120,9 @@ in this repository. In that terminal `HOME` is `/tmp`, so always use absolute pa
 |---|---|
 | Binary | `/home/creatorb/creatorbe.com` |
 | Log | `/home/creatorb/creatorbe.log` |
-| Keepalive script | `/home/creatorb/creatorbe-keepalive.sh` (copy of `scripts/keepalive.sh`) |
+| Supervisor | `/home/creatorb/creatorbe-supervisor.sh` (copy of `scripts/supervisor.sh`) |
+| Supervisor starter | `/home/creatorb/creatorbe-supervisor-start.sh` (copy of `scripts/supervisor-start.sh`) |
+| PID files | `/home/creatorb/creatorbe.pid`, `/home/creatorb/creatorbe-supervisor.pid` |
 | Internal address | `127.0.0.1:8899`, proxied by `~/public_html/.htaccess` |
 
 ### Check whether it is running
@@ -126,6 +130,7 @@ in this repository. In that terminal `HOME` is `/tmp`, so always use absolute pa
 ```bash
 curl -s http://127.0.0.1:8899/healthz
 ps -eo pid,args | grep "[c]reatorbe.com -addr"
+ps -eo pid,args | grep "[c]reatorbe-supervisor.sh"
 tail -n 30 /home/creatorb/creatorbe.log
 ```
 
@@ -134,24 +139,32 @@ tail -n 30 /home/creatorb/creatorbe.log
 
 ### Start it manually
 
+Start the supervisor once. It adopts a binary that is already running, so this is
+safe at any time and never starts a second instance on the same port:
+
 ```bash
-cd /home/creatorb && setsid nohup ./creatorbe.com -addr 127.0.0.1:8899 -base-url https://creatorbe.com >> /home/creatorb/creatorbe.log 2>&1 < /dev/null &
+sh /home/creatorb/creatorbe-supervisor-start.sh; echo "exit=$?"
 sleep 2; curl -s http://127.0.0.1:8899/healthz
 ```
 
-Or run the keepalive script once; it only starts the binary when the health check
-fails:
+Without a supervisor, a single start is enough as long as nothing has to be
+watched:
 
 ```bash
-sh /home/creatorb/creatorbe-keepalive.sh; echo "exit=$?"
+cd /home/creatorb && setsid nohup ./creatorbe.com -addr 127.0.0.1:8899 -base-url https://creatorbe.com >> /home/creatorb/creatorbe.log 2>&1 < /dev/null &
+sleep 2; curl -s http://127.0.0.1:8899/healthz
 ```
 
 ### Restart it (for example after uploading a new binary)
 
 ```bash
 kill $(ps -eo pid,args | awk '/[c]reatorbe.com -addr 127.0.0.1:8899/ {print $1}')
-sh /home/creatorb/creatorbe-keepalive.sh; echo "exit=$?"
+sh /home/creatorb/creatorbe-supervisor-start.sh; echo "exit=$?"
+sleep 12; curl -s http://127.0.0.1:8899/healthz
 ```
+
+When the supervisor is already running it restarts the binary within about 10
+seconds on its own, so the kill alone is enough.
 
 Avoid `pkill -f creatorbe.com` inside the web terminal: the pattern also matches the
 terminal's own shell command and kills it.
@@ -166,8 +179,8 @@ Fast rollback to the previous binary (about 2 seconds of downtime):
 mv -f /home/creatorb/creatorbe.com /home/creatorb/creatorbe.com.bad
 mv -f /home/creatorb/creatorbe.com.prev /home/creatorb/creatorbe.com
 kill $(ps -eo pid,args | awk '/[c]reatorbe.com -addr 127.0.0.1:8899/ {print $1}')
-sh /home/creatorb/creatorbe-keepalive.sh; echo "exit=$?"
-curl -s http://127.0.0.1:8899/healthz
+sh /home/creatorb/creatorbe-supervisor-start.sh; echo "exit=$?"
+sleep 12; curl -s http://127.0.0.1:8899/healthz
 ```
 
 To roll forward again, swap the names back (`creatorbe.com.bad` becomes
@@ -180,33 +193,39 @@ curl -fsSL -o /home/creatorb/creatorbe.com.new "https://github.com/CreatorB/crea
 chmod 755 /home/creatorb/creatorbe.com.new
 mv -f /home/creatorb/creatorbe.com.new /home/creatorb/creatorbe.com
 kill $(ps -eo pid,args | awk '/[c]reatorbe.com -addr 127.0.0.1:8899/ {print $1}')
-sh /home/creatorb/creatorbe-keepalive.sh; echo "exit=$?"
+sh /home/creatorb/creatorbe-supervisor-start.sh; echo "exit=$?"
+sleep 12; curl -s http://127.0.0.1:8899/healthz
 ```
 
 Then bring the code in line with what is live: on the PC, `git revert` the bad commits
 on `dev` and promote through `staging` to `main` as usual. History is never rewritten
 for a rollback.
 
-### Automatic restart (cron)
+### Automatic restart (supervisor plus cron)
 
 Shared hosting has no service manager, so the binary stops whenever the hosting
-restarts. A cron job runs the keepalive script every 5 minutes: if
-`/healthz` does not answer, the script starts the binary again and writes a line to
-the log. Worst case downtime after a hosting restart is about 5 minutes.
+restarts. A supervisor process watches the binary and starts it again within about
+10 seconds, and a cron job makes sure the supervisor itself stays alive.
+
+The supervisor adopts a binary that is already running instead of starting a
+second one, so the two never fight over port 8899. The starter takes a lock, so
+running it by hand while cron runs it does not create a second supervisor.
 
 Installed entry (`crontab -l`):
 
 ```cron
-*/5 * * * * /bin/sh /home/creatorb/creatorbe-keepalive.sh >/dev/null 2>&1
+*/5 * * * * /bin/sh /home/creatorb/creatorbe-supervisor-start.sh >/dev/null 2>&1
 ```
 
-Install or repair it from the web terminal:
+Install or repair it from the web terminal. The two scripts have to be in the
+repository first, because the hosting downloads them from GitHub:
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/CreatorB/creatorbe.com/dev/scripts/keepalive.sh?t=$(date +%s)" -o /home/creatorb/creatorbe-keepalive.sh
-chmod 700 /home/creatorb/creatorbe-keepalive.sh
-crontab -l 2>/dev/null | grep -v creatorbe-keepalive.sh > /home/creatorb/.crontab.tmp
-echo "*/5 * * * * /bin/sh /home/creatorb/creatorbe-keepalive.sh >/dev/null 2>&1" >> /home/creatorb/.crontab.tmp
+curl -fsSL "https://raw.githubusercontent.com/CreatorB/creatorbe.com/dev/scripts/supervisor.sh?t=$(date +%s)" -o /home/creatorb/creatorbe-supervisor.sh
+curl -fsSL "https://raw.githubusercontent.com/CreatorB/creatorbe.com/dev/scripts/supervisor-start.sh?t=$(date +%s)" -o /home/creatorb/creatorbe-supervisor-start.sh
+chmod 700 /home/creatorb/creatorbe-supervisor.sh /home/creatorb/creatorbe-supervisor-start.sh
+crontab -l 2>/dev/null | grep -v creatorbe-supervisor-start.sh > /home/creatorb/.crontab.tmp
+echo "*/5 * * * * /bin/sh /home/creatorb/creatorbe-supervisor-start.sh >/dev/null 2>&1" >> /home/creatorb/.crontab.tmp
 crontab /home/creatorb/.crontab.tmp && rm -f /home/creatorb/.crontab.tmp
 crontab -l
 ```
@@ -219,24 +238,47 @@ The same entry can be added from cPanel, Cron Jobs, "Once Per Five Minutes".
 Remove it the same way, without the `echo` line:
 
 ```bash
-crontab -l 2>/dev/null | grep -v creatorbe-keepalive.sh > /home/creatorb/.crontab.tmp
+crontab -l 2>/dev/null | grep -v creatorbe-supervisor-start.sh > /home/creatorb/.crontab.tmp
 crontab /home/creatorb/.crontab.tmp && rm -f /home/creatorb/.crontab.tmp
 ```
 
-Keepalive messages in the log start with `keepalive:`:
+Supervisor messages in the log start with `supervisor:`:
 
 ```bash
-grep keepalive: /home/creatorb/creatorbe.log | tail
+grep supervisor: /home/creatorb/creatorbe.log | tail
 ```
 
-The script reads optional overrides: `CREATORBE_DIR`, `CREATORBE_BIN`,
-`CREATORBE_ADDR`, `CREATORBE_BASE_URL`, `CREATORBE_LOG`.
+#### Cron or supervisor
+
+| Situation | What to use |
+|---|---|
+| Binary is gone, supervisor is running | Nothing. The supervisor restarts it within about 10 seconds. |
+| Binary is gone, no supervisor | `sh /home/creatorb/creatorbe-supervisor-start.sh` once, then check `/healthz`. |
+| Supervisor is gone | Cron starts it again within 5 minutes; to start it now, run the starter once. |
+| Only one start is needed, nothing to watch | `(setsid nohup ~/creatorbe.com -addr 127.0.0.1:8899 -base-url https://creatorbe.com >> ~/creatorbe.log 2>&1 &)` |
+
+#### Recovery
+
+| Symptom | Action |
+|---|---|
+| `https://creatorbe.com` answers 502 or 503 | The binary is down. Wait about 10 seconds; if it stays down, run `sh /home/creatorb/creatorbe-supervisor-start.sh` and read `grep supervisor: /home/creatorb/creatorbe.log`. |
+| Log shows `bind: address already in use` | A second binary was started by hand or by an old keepalive script. Kill it: `ps -eo pid,args | grep "[c]reatorbe.com -addr"`, then `kill <pid>`. |
+| Log shows `run lock ... is held` | A supervisor is already running. Nothing to do. |
+| Log shows `health check failed 3 times in a row` | The binary answers no requests. Check `~/creatorbe.log` for the error of the process itself, then restart the instance. |
+| Cron does not run the starter | Check `crontab -l`; the entry must call `/home/creatorb/creatorbe-supervisor-start.sh`. |
+
+Both scripts read optional overrides: `CREATORBE_DIR`, `CREATORBE_BIN`,
+`CREATORBE_ADDR`, `CREATORBE_BASE_URL`, `CREATORBE_LOG`, `CREATORBE_PID_FILE`,
+`CREATORBE_SUPERVISOR_PID_FILE`, `CREATORBE_INTERVAL`.
 
 ## Known limits
 
 - Static content only: no database, no forms, no comments.
-- After a hosting restart the binary is down until the next cron run (up to 5
-  minutes), because shared hosting has no service manager for user binaries.
+- After a hosting restart the binary is down for about 10 seconds while the
+  supervisor starts it, and for up to 5 minutes if the supervisor itself has to be
+  brought back by cron.
+- The origin lock in `~/public_html/.htaccess` rejects requests that do not come
+  from Cloudflare. Direct access to the hosting IP answers 403.
 
 ## Credits
 

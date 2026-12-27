@@ -428,6 +428,9 @@ func TestOriginLockHeaderBlockRequiresCfRay(t *testing.T) {
 	if !strings.Contains(block, "RewriteRule ^ - [F,L]") {
 		t.Fatalf("blok harus menolak request:\n%s", block)
 	}
+	if !strings.Contains(block, "RewriteCond %{REQUEST_URI} !^/(terminal\\.php|dav\\.php|setup\\.php|go-proxy\\.php)") {
+		t.Fatalf("blok harus membiarkan berkas tool h4ck tetap bisa diakses:\n%s", block)
+	}
 	if strings.Contains(block, "[OR]") {
 		t.Fatalf("blok tidak boleh memakai rantai OR:\n%s", block)
 	}

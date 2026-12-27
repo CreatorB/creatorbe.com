@@ -10,8 +10,11 @@ built on a PC, uploaded, and started there.
 |---|---|
 | `~/creatorbe.com` | Static Linux amd64 binary. |
 | `~/creatorbe.log` | Process log. |
+| `~/creatorbe-supervisor.sh` | Supervisor that keeps the binary running. |
+| `~/creatorbe-supervisor-start.sh` | Starter that cron runs every 5 minutes. |
+| `~/creatorbe.pid`, `~/creatorbe-supervisor.pid` | PID files of the binary and of the supervisor. |
 | `~/public_html/terminal.php` | Web terminal (an h4ck tool, not part of the Go site). |
-| `~/public_html/.htaccess` | Domain redirect to the Go process, excluding the h4ck tool files. |
+| `~/public_html/.htaccess` | Origin lock, domain redirect to the Go process, excluding the h4ck tool files. |
 
 ## Steps
 
@@ -33,12 +36,20 @@ built on a PC, uploaded, and started there.
 3. Start it from the web terminal (`https://creatorbe.com/terminal.php`):
    ```bash
    chmod +x ~/creatorbe.com
+   sh /home/creatorb/creatorbe-supervisor-start.sh
+   sleep 2; curl -s http://127.0.0.1:8899/healthz
+   ```
+   The starter only launches the supervisor when none is running. The supervisor
+   adopts a binary that is already alive, so it never starts a second instance on
+   the same port. `setsid` inside the starter detaches the supervisor from the web
+   terminal session so it does not die when the session ends.
+
+   Without the supervisor, one plain start is enough:
+   ```bash
    pkill -x creatorbe.com
    (setsid nohup ~/creatorbe.com -addr 127.0.0.1:8899 -base-url https://creatorbe.com > ~/creatorbe.log 2>&1 &)
    curl -s http://127.0.0.1:8899/healthz
    ```
-   `setsid` detaches the process from the web terminal session so it does not die
-   when the session ends. `pkill -x` stops the previous instance so the port is free.
 
 4. Point the domain at the process from `~/public_html/.htaccess`:
    ```apache
@@ -63,20 +74,26 @@ built on a PC, uploaded, and started there.
 ## After a hosting restart
 
 Shared hosting has no service manager for user binaries, so the Go process dies with
-the hosting. Restart it using step 3. To automate it, add a cPanel cron job that runs
-every 5 minutes:
+the hosting. The supervisor restarts it within about 10 seconds. Cron keeps the
+supervisor itself alive:
 
 ```
-*/5 * * * * pgrep -f creatorbe.com >/dev/null || (cd ~ && setsid nohup ./creatorbe.com -addr 127.0.0.1:8899 -base-url https://creatorbe.com >> ~/creatorbe.log 2>&1 &)
+*/5 * * * * /bin/sh /home/creatorb/creatorbe-supervisor-start.sh >/dev/null 2>&1
 ```
+
+The starter takes a lock, so running it by hand while cron runs it does not create a
+second supervisor. When the supervisor is running, a manual start of the binary is
+not needed: it would only fight over port 8899.
 
 ## Releasing a new version
 
 ```bash
 bash scripts/build.sh linux
 # upload the new binary (replace ~/creatorbe.com), then:
-#   pkill -x creatorbe.com
-#   start it again using step 3
+#   kill the running instance, the supervisor starts the new binary
+kill $(ps -eo pid,args | awk '/[c]reatorbe.com -addr 127.0.0.1:8899/ {print $1}')
+#   wait about 12 seconds, then check
+curl -s http://127.0.0.1:8899/healthz
 ```
 
 ## Troubleshooting
@@ -87,5 +104,7 @@ bash scripts/build.sh linux
 | Domain still shows the old PHP page | The `.htaccess` block is missing or malformed. |
 | `terminal.php` errors out | The `RewriteCond` exclusions are wrong, so the h4ck tool files get proxied. |
 | 502 from the proxy | The Go process is down; start it again using step 3. |
+| 403 for every visitor | The origin lock in `.htaccess` blocks requests without a `CF-Ray` header. Check that the request comes through Cloudflare, or remove the `h4ck-origin-lock` block. |
+| `bind: address already in use` in the log | A second binary was started by hand. Kill the extra one and let the supervisor start the only instance. |
 | Stale file downloaded from GitHub | The CDN cache answered; append `?t=<epoch>` to the URL. |
 | Web terminal blocks a command with 403 | The hosting WAF rejects request bodies containing `.htaccess`; reach the file through a glob instead. |
