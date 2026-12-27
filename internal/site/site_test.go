@@ -342,35 +342,27 @@ func TestThemeStorageKeyMatches(t *testing.T) {
 	}
 }
 
-func TestThemePickerOffersLightDarkSystem(t *testing.T) {
+func TestThemePickerIsOneButtonThatCyclesModes(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
 	body := recorder.Body.String()
 
-	for _, choice := range []string{"light", "dark", "system"} {
-		if !strings.Contains(body, `data-theme-choice="`+choice+`"`) {
-			t.Errorf("theme picker has no %s button", choice)
-		}
-	}
 	for _, icon := range []string{"icon-sun", "icon-moon", "icon-system"} {
 		if !strings.Contains(body, `class="`+icon+`"`) {
 			t.Errorf("theme picker has no %s icon", icon)
 		}
 	}
-	if !strings.Contains(body, `aria-checked="false"`) {
-		t.Error("theme menu items must expose aria-checked")
+	if !strings.Contains(body, `id="theme-toggle-button"`) {
+		t.Error("theme picker must have one toggle button")
 	}
-	if !strings.Contains(body, `id="theme-menu-button"`) {
-		t.Error("theme picker must have one trigger button")
+	if strings.Contains(body, `id="theme-menu"`) {
+		t.Error("theme picker must not open a floating menu that covers the hero")
 	}
-	if !strings.Contains(body, `aria-haspopup="true"`) {
-		t.Error("theme trigger must open a menu")
+	if strings.Contains(body, `data-theme-choice=`) {
+		t.Error("theme picker must not render a row of theme choices")
 	}
-	if !strings.Contains(body, `aria-expanded="false"`) {
-		t.Error("theme trigger must expose aria-expanded")
-	}
-	if !strings.Contains(body, `id="theme-menu"`) {
-		t.Error("theme picker must have a menu container")
+	if strings.Contains(body, "aria-haspopup") {
+		t.Error("the theme button must not advertise a popup menu")
 	}
 	if !strings.Contains(body, "prefers-color-scheme: light") {
 		t.Error("the inline bootstrap must resolve the system preference")
@@ -380,64 +372,52 @@ func TestThemePickerOffersLightDarkSystem(t *testing.T) {
 	}
 }
 
-func TestThemeMenuPanelIsOpaqueAndActiveItemIsNotFilled(t *testing.T) {
+func TestThemeToggleCyclesLightDarkSystemInAppJs(t *testing.T) {
+	handler := newTestServer()
+	script := httptest.NewRecorder()
+	handler.ServeHTTP(script, httptest.NewRequest(http.MethodGet, "/static/app.js", nil))
+	body := script.Body.String()
+
+	if !strings.Contains(body, "theme-toggle-button") {
+		t.Error("app.js must bind the theme toggle button")
+	}
+	if !strings.Contains(body, "modes[(modes.indexOf(current) + 1) % modes.length]") {
+		t.Error("app.js must cycle the theme through the three modes")
+	}
+	if strings.Contains(body, "theme-menu") {
+		t.Error("app.js must not keep menu handling for the removed dropdown")
+	}
+	if strings.Contains(body, "aria-checked") {
+		t.Error("app.js must not keep the removed menu radio state")
+	}
+}
+
+func TestThemeButtonIsOpaqueAndDoesNotOverlapContent(t *testing.T) {
 	handler := newTestServer()
 	style := httptest.NewRecorder()
 	handler.ServeHTTP(style, httptest.NewRequest(http.MethodGet, "/static/style.css", nil))
 	css := style.Body.String()
 
-	start := strings.Index(css, ".theme-menu {")
+	if strings.Contains(css, ".theme-menu") {
+		t.Error("stylesheet must not keep rules for the removed dropdown")
+	}
+
+	start := strings.Index(css, ".theme-toggle {")
 	if start < 0 {
-		t.Fatal("stylesheet has no .theme-menu rule")
+		t.Fatal("stylesheet has no .theme-toggle rule")
 	}
 	rule := css[start:]
 	if end := strings.Index(rule, "}"); end >= 0 {
 		rule = rule[:end]
 	}
-	if !strings.Contains(rule, "background: var(--bg)") {
-		t.Errorf("the theme menu panel must be opaque so it does not bleed over the hero wordmark: %q", rule)
+	if !strings.Contains(rule, "background: var(--surface)") {
+		t.Errorf("the theme button must have a solid background: %q", rule)
 	}
 	if strings.Contains(rule, "backdrop-filter") {
-		t.Errorf("the theme menu panel must not blur the content behind it: %q", rule)
+		t.Errorf("the theme button must not blur the content behind it: %q", rule)
 	}
-
-	active := strings.Index(css, ".theme-menu button[aria-checked=\"true\"]")
-	if active < 0 {
-		t.Fatal("stylesheet has no rule for the active theme menu item")
-	}
-	activeRule := css[active:]
-	if end := strings.Index(activeRule, "}"); end >= 0 {
-		activeRule = activeRule[:end]
-	}
-	if strings.Contains(activeRule, "background: var(--accent)") {
-		t.Errorf("the active theme item must not be a solid accent block: %q", activeRule)
-	}
-	if !strings.Contains(activeRule, "border-color: var(--accent)") {
-		t.Errorf("the active theme item must be marked with an accent border: %q", activeRule)
-	}
-}
-
-func TestThemeMenuIsHiddenByDefault(t *testing.T) {
-	handler := newTestServer()
-	page := httptest.NewRecorder()
-	handler.ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/", nil))
-	body := page.Body.String()
-
-	start := strings.Index(body, `<div class="theme-menu"`)
-	if start < 0 {
-		t.Fatal("theme menu markup missing")
-	}
-	menu := body[start:]
-	end := strings.Index(menu, ">")
-	if !strings.Contains(menu[:end], "hidden") {
-		t.Errorf("the theme menu must be hidden until it is opened: %q", menu[:end])
-	}
-
-	style := httptest.NewRecorder()
-	handler.ServeHTTP(style, httptest.NewRequest(http.MethodGet, "/static/style.css", nil))
-	css := style.Body.String()
-	if !strings.Contains(css, "[hidden]") {
-		t.Error("stylesheet must hide elements with the hidden attribute")
+	if !strings.Contains(rule, "width: 44px") || !strings.Contains(rule, "height: 44px") {
+		t.Errorf("the theme button must keep a 44 px tap target: %q", rule)
 	}
 }
 
