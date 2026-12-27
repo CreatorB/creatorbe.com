@@ -9,6 +9,9 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -55,6 +58,7 @@ func New(baseURL string) http.Handler {
 	mux.HandleFunc("GET /sitemap.xml", server.sitemap)
 	mux.HandleFunc("GET /healthz", server.healthz)
 	mux.HandleFunc("GET /feed.xml", server.feed)
+	mux.HandleFunc("GET /open/{slug}", server.openApp)
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.FS(static))))
 
 	return server.withSecurityHeaders(server.withGzip(server.withCanonicalHost(mux)))
@@ -116,6 +120,175 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `<guid>`+template.HTMLEscapeString(post.URL)+`</guid></item>`)
 	}
 	io.WriteString(w, `</channel></rss>`)
+}
+
+func (s *Server) openApp(w http.ResponseWriter, r *http.Request) {
+	target, ok := openTargets[r.PathValue("slug")]
+	if !ok {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	settings := openSettings(r.URL.Query())
+	if len(settings) == 0 {
+		http.Redirect(w, r, target, http.StatusFound)
+		return
+	}
+	http.Redirect(w, r, target+"?"+settings.Encode(), http.StatusFound)
+}
+
+func openSettings(values url.Values) url.Values {
+	settings := url.Values{}
+	timerSeconds := 0
+
+	for key, list := range values {
+		if len(list) == 0 {
+			continue
+		}
+		raw := strings.TrimSpace(list[0])
+		switch key {
+		case "from", "to":
+			if number, ok := openNumber(raw); ok {
+				settings.Set(key, strconv.Itoa(number))
+			}
+		case "ops":
+			if operators, ok := openOperators(raw); ok {
+				settings.Set(key, operators)
+			}
+		case "mix":
+			switch raw {
+			case "1", "true":
+				settings.Set(key, "1")
+			case "0", "false":
+				settings.Set(key, "0")
+			}
+		case "mode":
+			if slices.Contains(openAnswerModes, raw) {
+				settings.Set(key, raw)
+			}
+		case "fmt":
+			if slices.Contains(openAnswerFormats, raw) {
+				settings.Set(key, raw)
+			}
+		case "timer":
+			if slices.Contains(openTimerModes, raw) {
+				settings.Set(key, raw)
+			} else if seconds, ok := openTimerSeconds(raw); ok {
+				timerSeconds = seconds
+			}
+		case "limit":
+			if seconds, ok := openTimerSeconds(raw); ok {
+				settings.Set(key, strconv.Itoa(seconds))
+			}
+		case "score":
+			if score, ok := openScore(raw); ok {
+				settings.Set(key, score)
+			}
+		}
+	}
+
+	if from, to, ok := openRangeAlias(values.Get("range")); ok {
+		if _, ok := settings["from"]; !ok {
+			settings.Set("from", strconv.Itoa(from))
+		}
+		if _, ok := settings["to"]; !ok {
+			settings.Set("to", strconv.Itoa(to))
+		}
+	}
+
+	if timerSeconds > 0 {
+		if _, ok := settings["timer"]; !ok {
+			settings.Set("timer", "count")
+		}
+		if _, ok := settings["limit"]; !ok {
+			settings.Set("limit", strconv.Itoa(timerSeconds))
+		}
+	}
+
+	return settings
+}
+
+func openNumber(raw string) (int, bool) {
+	value, ok := openDigits(raw)
+	if !ok || value < openRangeMin || value > openRangeMax {
+		return 0, false
+	}
+	return value, true
+}
+
+func openDigits(raw string) (int, bool) {
+	if raw == "" {
+		return 0, false
+	}
+	for _, char := range raw {
+		if char < '0' || char > '9' {
+			return 0, false
+		}
+	}
+	value, err := strconv.Atoi(raw)
+	if err != nil {
+		return 0, false
+	}
+	return value, true
+}
+
+func openOperators(raw string) (string, bool) {
+	seen := map[string]bool{}
+	chosen := []string{}
+	for _, item := range strings.Split(raw, ",") {
+		item = strings.TrimSpace(item)
+		if !slices.Contains(openOperatorNames, item) || seen[item] {
+			continue
+		}
+		seen[item] = true
+		chosen = append(chosen, item)
+	}
+	if len(chosen) == 0 {
+		return "", false
+	}
+	return strings.Join(chosen, ","), true
+}
+
+func openTimerSeconds(raw string) (int, bool) {
+	value, ok := openDigits(raw)
+	if !ok || !slices.Contains(openTimerLimits, value) {
+		return 0, false
+	}
+	return value, true
+}
+
+func openRangeAlias(raw string) (int, int, bool) {
+	parts := strings.Split(raw, "-")
+	if len(parts) != 2 {
+		return 0, 0, false
+	}
+	from, ok := openNumber(parts[0])
+	if !ok {
+		return 0, 0, false
+	}
+	to, ok := openNumber(parts[1])
+	if !ok {
+		return 0, 0, false
+	}
+	return from, to, true
+}
+
+func openScore(raw string) (string, bool) {
+	parts := strings.Split(raw, "/")
+	if len(parts) != 2 {
+		return "", false
+	}
+	correct, ok := openDigits(parts[0])
+	if !ok {
+		return "", false
+	}
+	total, ok := openDigits(parts[1])
+	if !ok {
+		return "", false
+	}
+	if total == 0 || correct > total {
+		return "", false
+	}
+	return strconv.Itoa(correct) + "/" + strconv.Itoa(total), true
 }
 
 func (s *Server) withCanonicalHost(next http.Handler) http.Handler {

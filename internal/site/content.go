@@ -227,6 +227,25 @@ var apps = []App{
 	{Name: "game-be-mathr", URL: "https://creatorbe.github.io/games/be-mathr/", Note: "Number practice game for kids"},
 }
 
+var openTargets = func() map[string]string {
+	targets := make(map[string]string, len(apps))
+	for _, app := range apps {
+		targets[app.Name] = app.URL
+	}
+	return targets
+}()
+
+var openOperatorNames = []string{"add", "subtract", "multiply", "divide"}
+var openAnswerModes = []string{"each", "end"}
+var openAnswerFormats = []string{"choice", "essay"}
+var openTimerModes = []string{"off", "count", "up"}
+var openTimerLimits = []int{60, 120, 180, 300}
+
+const (
+	openRangeMin = 1
+	openRangeMax = 100
+)
+
 func pageData(baseURL string) PageData {
 	data := profile
 	data.SiteURL = baseURL

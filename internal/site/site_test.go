@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"regexp"
 	"slices"
 	"sort"
@@ -814,5 +815,126 @@ func TestApexIsNotRedirected(t *testing.T) {
 
 	if recorder.Code == http.StatusMovedPermanently {
 		t.Error("apex host must not redirect")
+	}
+}
+
+func openLocation(t *testing.T, target string) *url.URL {
+	t.Helper()
+	recorder := httptest.NewRecorder()
+	newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, target, nil))
+	if recorder.Code != http.StatusFound {
+		t.Fatalf("status for %s = %d, want 302", target, recorder.Code)
+	}
+	location := recorder.Header().Get("Location")
+	if location == "" {
+		t.Fatalf("no Location header for %s", target)
+	}
+	parsed, err := url.Parse(location)
+	if err != nil {
+		t.Fatalf("Location %q is not a URL: %v", location, err)
+	}
+	return parsed
+}
+
+func TestOpenAppRedirectsToAppWithoutQuery(t *testing.T) {
+	cases := map[string]string{
+		"game-be-mathr":      "https://creatorbe.github.io/games/be-mathr/",
+		"be-cleanr-markdown": "https://creatorbe.github.io/tools/be-cleanr-markdown/",
+	}
+	for slug, want := range cases {
+		recorder := httptest.NewRecorder()
+		newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/open/"+slug, nil))
+		if recorder.Code != http.StatusFound {
+			t.Errorf("status for %s = %d, want 302", slug, recorder.Code)
+		}
+		if location := recorder.Header().Get("Location"); location != want {
+			t.Errorf("Location for %s = %q, want %q", slug, location, want)
+		}
+	}
+}
+
+func TestOpenAppConvertsRangeAlias(t *testing.T) {
+	query := openLocation(t, "/open/game-be-mathr?range=1-10").Query()
+	if query.Get("from") != "1" || query.Get("to") != "10" {
+		t.Errorf("range alias gave from=%q to=%q, want from=1 to=10", query.Get("from"), query.Get("to"))
+	}
+	if query.Has("range") {
+		t.Error("the range alias must not reach the app")
+	}
+}
+
+func TestOpenAppIgnoresInvalidRangeAlias(t *testing.T) {
+	for _, alias := range []string{"range=abc", "range=0-10", "range=1-200", "range=1", "range=1-2-3"} {
+		query := openLocation(t, "/open/game-be-mathr?"+alias).Query()
+		if query.Has("from") || query.Has("to") {
+			t.Errorf("%s gave %v, want no range", alias, query)
+		}
+	}
+}
+
+func TestOpenAppConvertsTimerAlias(t *testing.T) {
+	query := openLocation(t, "/open/game-be-mathr?timer=60").Query()
+	if query.Get("timer") != "count" || query.Get("limit") != "60" {
+		t.Errorf("timer alias gave timer=%q limit=%q, want timer=count limit=60", query.Get("timer"), query.Get("limit"))
+	}
+}
+
+func TestOpenAppKeepsNativeTimerMode(t *testing.T) {
+	query := openLocation(t, "/open/game-be-mathr?timer=up&limit=180").Query()
+	if query.Get("timer") != "up" || query.Get("limit") != "180" {
+		t.Errorf("native timer gave timer=%q limit=%q, want timer=up limit=180", query.Get("timer"), query.Get("limit"))
+	}
+}
+
+func TestOpenAppDropsInvalidValues(t *testing.T) {
+	query := openLocation(t, "/open/game-be-mathr?timer=45&limit=45&from=999&to=abc&mode=acak&fmt=pdf&ops=pow&score=5").Query()
+	if len(query) != 0 {
+		t.Errorf("query = %v, want empty", query)
+	}
+}
+
+func TestOpenAppDropsUnknownParameters(t *testing.T) {
+	query := openLocation(t, "/open/game-be-mathr?from=3&next=https://evil.example&foo=bar").Query()
+	if query.Get("from") != "3" {
+		t.Errorf("from = %q, want 3", query.Get("from"))
+	}
+	if len(query) != 1 {
+		t.Errorf("query = %v, want only from", query)
+	}
+}
+
+func TestOpenAppKeepsNativeSettings(t *testing.T) {
+	query := openLocation(t, "/open/game-be-mathr?from=2&to=5&ops=add,subtract&mix=1&mode=end&fmt=essay&timer=count&limit=120&score=3/5").Query()
+	want := url.Values{
+		"from":  {"2"},
+		"to":    {"5"},
+		"ops":   {"add,subtract"},
+		"mix":   {"1"},
+		"mode":  {"end"},
+		"fmt":   {"essay"},
+		"timer": {"count"},
+		"limit": {"120"},
+		"score": {"3/5"},
+	}
+	if query.Encode() != want.Encode() {
+		t.Errorf("query = %q, want %q", query.Encode(), want.Encode())
+	}
+}
+
+func TestOpenAppKeepsNativeRange(t *testing.T) {
+	query := openLocation(t, "/open/game-be-mathr?from=2&to=5").Query()
+	if query.Get("from") != "2" || query.Get("to") != "5" {
+		t.Errorf("native range gave from=%q to=%q, want from=2 to=5", query.Get("from"), query.Get("to"))
+	}
+}
+
+func TestOpenAppUnknownSlugReturns404(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/open/tidak-ada", nil))
+	if recorder.Code != http.StatusNotFound {
+		t.Errorf("status = %d, want 404", recorder.Code)
+	}
+	if location := recorder.Header().Get("Location"); location != "" {
+		t.Errorf("Location = %q, want no redirect", location)
 	}
 }
