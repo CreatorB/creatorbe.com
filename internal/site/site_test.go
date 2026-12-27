@@ -341,6 +341,62 @@ func TestThemeStorageKeyMatches(t *testing.T) {
 	}
 }
 
+func TestThemePickerOffersLightDarkSystem(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
+	body := recorder.Body.String()
+
+	for _, choice := range []string{"light", "dark", "system"} {
+		if !strings.Contains(body, `data-theme-choice="`+choice+`"`) {
+			t.Errorf("theme picker has no %s button", choice)
+		}
+	}
+	for _, icon := range []string{"icon-sun", "icon-moon", "icon-system"} {
+		if !strings.Contains(body, `class="`+icon+`"`) {
+			t.Errorf("theme picker has no %s icon", icon)
+		}
+	}
+	if !strings.Contains(body, `aria-pressed="false"`) {
+		t.Error("theme buttons must expose aria-pressed")
+	}
+	if !strings.Contains(body, "prefers-color-scheme: light") {
+		t.Error("the inline bootstrap must resolve the system preference")
+	}
+	if !strings.Contains(body, "data-theme-mode") {
+		t.Error("the inline bootstrap must record the chosen mode")
+	}
+}
+
+func TestAppListLinksBlink(t *testing.T) {
+	handler := newTestServer()
+	style := httptest.NewRecorder()
+	handler.ServeHTTP(style, httptest.NewRequest(http.MethodGet, "/static/style.css", nil))
+	css := style.Body.String()
+
+	if !strings.Contains(css, "@keyframes ls-blink") {
+		t.Error("stylesheet has no ls-blink keyframes")
+	}
+	if !strings.Contains(css, "animation: ls-blink") {
+		t.Error("app links must blink")
+	}
+	reduced := strings.Index(css, "@media (prefers-reduced-motion: reduce)")
+	if reduced < 0 {
+		t.Fatal("stylesheet has no reduced motion block")
+	}
+	block := css[reduced:]
+	start := strings.Index(block, ".ls-list a")
+	if start < 0 {
+		t.Fatal("the reduced motion block has no rule for the app links")
+	}
+	rule := block[start:]
+	if end := strings.Index(rule, "}"); end >= 0 {
+		rule = rule[:end]
+	}
+	if !strings.Contains(rule, "animation: none") {
+		t.Errorf("the app links must stop blinking when reduced motion is requested: %q", rule)
+	}
+}
+
 func TestWhoamiLinksBlogInNewTabAndShowsJobTitle(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	newTestServer().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
@@ -592,7 +648,6 @@ func TestHelloTerminalAndAppListing(t *testing.T) {
 
 	required := []string{
 		`gcc hi.c -o hi &amp;&amp; ./hi`,
-		"Hello! Welcome to my corner of the internet.",
 		"Ahlan wa sahlan - glad you stopped by.",
 		"Feel free to use the apps below, may they be useful for you.",
 		"jazakumullahu khayran wa barakallahufiikum",
@@ -602,6 +657,13 @@ func TestHelloTerminalAndAppListing(t *testing.T) {
 		if !strings.Contains(body, needle) {
 			t.Errorf("page is missing %q", needle)
 		}
+	}
+
+	if strings.Contains(body, "Hello! Welcome to my corner of the internet.") {
+		t.Error("the extra greeting paragraph must be gone")
+	}
+	if count := strings.Count(body, `class="hello-line"`); count != 3 {
+		t.Errorf("greeting paragraphs = %d, want 3", count)
 	}
 
 	for _, app := range apps {
@@ -620,15 +682,15 @@ func TestHelloTerminalSitsBelowWordmarkAndBeforeIntroduction(t *testing.T) {
 	body := recorder.Body.String()
 
 	wordmark := strings.Index(body, `<h1 class="name"`)
-	role := strings.Index(body, `class="role"`)
 	hello := strings.Index(body, `class="terminal terminal-hello"`)
+	role := strings.Index(body, `class="role"`)
 	intro := strings.Index(body, `aria-label="Introduction"`)
 
 	if wordmark < 0 || role < 0 || hello < 0 || intro < 0 {
 		t.Fatalf("missing parts: wordmark=%d role=%d hello=%d intro=%d", wordmark, role, hello, intro)
 	}
-	if !(wordmark < role && role < hello && hello < intro) {
-		t.Errorf("order is wrong: wordmark=%d role=%d hello=%d intro=%d", wordmark, role, hello, intro)
+	if !(wordmark < hello && hello < role && role < intro) {
+		t.Errorf("order is wrong: wordmark=%d hello=%d role=%d intro=%d", wordmark, hello, role, intro)
 	}
 }
 

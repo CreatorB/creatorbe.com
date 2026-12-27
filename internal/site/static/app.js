@@ -2,33 +2,62 @@
   'use strict';
 
   var root = document.documentElement;
-  var toggle = document.getElementById('theme-toggle');
   var canvas = document.getElementById('neural');
   var storageKey = 'creatorbe-theme';
+  var modes = ['light', 'dark', 'system'];
 
-  function currentTheme() {
-    return root.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+  function storedMode() {
+    var value = null;
+    try { value = localStorage.getItem(storageKey); } catch (e) { value = null; }
+    return modes.indexOf(value) === -1 ? 'system' : value;
   }
 
-  function syncToggleLabel() {
-    if (!toggle) {
-      return;
+  function resolveTheme(mode) {
+    if (mode !== 'system') {
+      return mode;
     }
-    var next = currentTheme() === 'light' ? 'dark' : 'light';
-    toggle.setAttribute('aria-label', 'Switch to ' + next + ' theme');
-    toggle.setAttribute('title', 'Switch to ' + next + ' theme');
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   }
 
-  syncToggleLabel();
+  function syncButtons(mode) {
+    var buttons = document.querySelectorAll('[data-theme-choice]');
+    for (var i = 0; i < buttons.length; i++) {
+      var active = buttons[i].getAttribute('data-theme-choice') === mode;
+      buttons[i].setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+  }
 
-  if (toggle) {
-    toggle.addEventListener('click', function () {
-      var next = currentTheme() === 'light' ? 'dark' : 'light';
-      root.setAttribute('data-theme', next);
-      try { localStorage.setItem(storageKey, next); } catch (e) { }
-      syncToggleLabel();
-      colors = readColors();
+  function applyTheme(mode, persist) {
+    root.setAttribute('data-theme', resolveTheme(mode));
+    root.setAttribute('data-theme-mode', mode);
+    if (persist) {
+      try { localStorage.setItem(storageKey, mode); } catch (e) { }
+    }
+    syncButtons(mode);
+    colors = readColors();
+  }
+
+  applyTheme(storedMode(), false);
+
+  var themeButtons = document.querySelectorAll('[data-theme-choice]');
+  for (var t = 0; t < themeButtons.length; t++) {
+    themeButtons[t].addEventListener('click', function (event) {
+      applyTheme(event.currentTarget.getAttribute('data-theme-choice'), true);
     });
+  }
+
+  if (window.matchMedia) {
+    var scheme = window.matchMedia('(prefers-color-scheme: light)');
+    var onSchemeChange = function () {
+      if (storedMode() === 'system') {
+        applyTheme('system', false);
+      }
+    };
+    if (scheme.addEventListener) {
+      scheme.addEventListener('change', onSchemeChange);
+    } else if (scheme.addListener) {
+      scheme.addListener(onSchemeChange);
+    }
   }
 
   var toTop = document.getElementById('to-top');

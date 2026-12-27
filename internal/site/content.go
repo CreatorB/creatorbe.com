@@ -216,7 +216,6 @@ var quote = Quote{
 var hello = Hello{
 	Command: "gcc hi.c -o hi && ./hi",
 	Lines: []string{
-		"Hello! Welcome to my corner of the internet.",
 		"Ahlan wa sahlan - glad you stopped by.",
 		"Feel free to use the apps below, may they be useful for you.",
 		"Contributions are welcome - jazakumullahu khayran wa barakallahufiikum.",

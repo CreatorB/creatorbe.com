@@ -184,13 +184,19 @@ main,
   text-decoration: none;
 }
 
+.theme-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
 .theme-toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 44px;
   height: 44px;
-  margin-left: auto;
   padding: 0;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
@@ -203,13 +209,10 @@ main,
   box-shadow: var(--glow);
 }
 
-.icon-moon,
-[data-theme="light"] .icon-sun {
-  display: none;
-}
-
-[data-theme="light"] .icon-moon {
-  display: block;
+.theme-toggle[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .hero {
@@ -217,7 +220,7 @@ main,
 }
 
 .name {
-  margin: 0;
+  margin: 0 0 20px;
   font-size: clamp(40px, 13.5vw, 96px);
   color: var(--text);
   text-shadow: var(--glow);
@@ -289,6 +292,13 @@ main,
 
 .hello-line {
   color: var(--text);
+  margin-bottom: 12px;
+}
+
+.ls-hint {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 2px;
 }
 
 .ls-list {
@@ -307,12 +317,27 @@ main,
   color: var(--accent);
   font-weight: 700;
   text-decoration: none;
+  animation: ls-blink 2.2s ease-in-out infinite;
 }
 
 .ls-list a:hover,
 .ls-list a:focus-visible {
   text-decoration: underline;
   box-shadow: var(--glow);
+  animation-play-state: paused;
+}
+
+@keyframes ls-blink {
+  0%,
+  100% {
+    opacity: 1;
+    text-shadow: none;
+  }
+
+  50% {
+    opacity: 0.45;
+    text-shadow: var(--glow);
+  }
 }
 
 .tagline {
@@ -657,7 +682,7 @@ main:focus {
     display: flex;
   }
 
-  .theme-toggle {
+  .theme-picker {
     margin-left: 8px;
   }
 
@@ -732,6 +757,10 @@ main:focus {
   }
 
   .cursor {
+    animation: none;
+  }
+
+  .ls-list a {
     animation: none;
   }
 
