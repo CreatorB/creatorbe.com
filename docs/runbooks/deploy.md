@@ -96,6 +96,33 @@ kill $(ps -eo pid,args | awk '/[c]reatorbe.com -addr 127.0.0.1:8899/ {print $1}'
 curl -s http://127.0.0.1:8899/healthz
 ```
 
+## Pembersihan cache Cloudflare (wajib setelah unggah binary)
+
+Aset statis(`/static/style.css`, `/static/app.js`) dan halaman ber-`max-age=604800` di
+cache edge Cloudflare. Setelah binary baru diunggah, edge masih menyimpan versi lama
+beberapa hari, sehingga tampilan di browser tetap versi lama walau binary sudah baru.
+Pembersihan cache wajib dilakukan setiap deploy. Token ada di
+`../../work/secrets/cloudflare.env`.
+
+```bash
+set -a; . ../../work/secrets/cloudflare.env; set +a
+zone=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+  "https://api.cloudflare.com/client/v4/zones?name=creatorbe.com" \
+  | python -c "import sys,json; print(json.load(sys.stdin)['result'][0]['id'])")
+for url in https://creatorbe.com/ https://creatorbe.com/static/style.css https://creatorbe.com/static/app.js https://creatorbe.com/robots.txt https://creatorbe.com/sitemap.xml; do
+  curl -s -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+    -H "Content-Type: application/json" -d "{\"files\":[\"$url\"]}" \
+    "https://api.cloudflare.com/client/v4/zones/$zone/purge_cache"
+done
+```
+
+Pastikan URL di purge ditulis persis sama dengan URL yang diakses, wildcard tidak
+dipakai. Cek hasilnya:
+
+```bash
+curl -s https://creatorbe.com/static/style.css | grep -c 'ls-blink'   # harus > 0
+```
+
 ## Troubleshooting
 
 | Symptom | Cause and fix |
