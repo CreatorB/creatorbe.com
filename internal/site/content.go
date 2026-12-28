@@ -225,6 +225,7 @@ var hello = Hello{
 var apps = []App{
 	{Name: "be-cleanr-markdown", URL: "https://creatorbe.github.io/tools/be-cleanr-markdown/", Note: "Clean up Markdown text in the browser"},
 	{Name: "game-be-mathr", URL: "https://creatorbe.github.io/games/be-mathr/", Note: "Number practice game for kids"},
+	{Name: "game-be-readr", URL: "https://creatorbe.github.io/games/be-readr/", Note: "Practice reading hadith and good manners aloud"},
 }
 
 var openTargets = func() map[string]string {
@@ -235,6 +236,8 @@ var openTargets = func() map[string]string {
 	return targets
 }()
 
+var openReadrTiers = []string{"easy", "medium", "hard"}
+var openReadrSources = []string{"mix", "hadith", "ayat"}
 var openOperatorNames = []string{"add", "subtract", "multiply", "divide"}
 var openAnswerModes = []string{"each", "end"}
 var openAnswerFormats = []string{"choice", "essay"}
@@ -242,8 +245,10 @@ var openTimerModes = []string{"off", "count", "up"}
 var openTimerLimits = []int{60, 120, 180, 300}
 
 const (
-	openRangeMin = 1
-	openRangeMax = 100
+	openReadrCountMin = 1
+	openReadrCountMax = 20
+	openRangeMin      = 1
+	openRangeMax      = 100
 )
 
 func pageData(baseURL string) PageData {

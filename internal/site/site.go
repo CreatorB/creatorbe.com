@@ -123,12 +123,13 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) openApp(w http.ResponseWriter, r *http.Request) {
-	target, ok := openTargets[r.PathValue("slug")]
+	slug := r.PathValue("slug")
+	target, ok := openTargets[slug]
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	settings := openSettings(r.URL.Query())
+	settings := openSettings(slug, r.URL.Query())
 	w.Header().Set("Cache-Control", "no-store")
 	if len(settings) == 0 {
 		http.Redirect(w, r, target, http.StatusFound)
@@ -137,7 +138,10 @@ func (s *Server) openApp(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, target+"?"+settings.Encode(), http.StatusFound)
 }
 
-func openSettings(values url.Values) url.Values {
+func openSettings(slug string, values url.Values) url.Values {
+	if slug == "game-be-readr" {
+		return openReadrSettings(values)
+	}
 	settings := url.Values{}
 	timerSeconds := 0
 
@@ -198,6 +202,104 @@ func openSettings(values url.Values) url.Values {
 	}
 
 	return settings
+}
+
+func openReadrSettings(values url.Values) url.Values {
+	settings := url.Values{}
+	for key, list := range values {
+		if len(list) == 0 {
+			continue
+		}
+		raw := strings.TrimSpace(list[0])
+		switch key {
+		case "count":
+			if number, ok := openReadrCount(raw); ok {
+				settings.Set(key, strconv.Itoa(number))
+			}
+		case "tier":
+			if slices.Contains(openReadrTiers, raw) {
+				settings.Set(key, raw)
+			}
+		case "src":
+			if slices.Contains(openReadrSources, raw) {
+				settings.Set(key, raw)
+			}
+		case "sh":
+			switch raw {
+			case "1", "true":
+				settings.Set(key, "1")
+			case "0", "false":
+				settings.Set(key, "0")
+			}
+		case "score":
+			if score, ok := openReadrScore(raw); ok {
+				settings.Set(key, score)
+			}
+		case "seed":
+			if seed, ok := openReadrSeed(raw); ok {
+				settings.Set(key, seed)
+			}
+		case "name":
+			if name, ok := openReadrName(raw); ok {
+				settings.Set(key, name)
+			}
+		case "lang":
+			if raw == "id" || raw == "en" {
+				settings.Set(key, raw)
+			}
+		}
+	}
+	return settings
+}
+
+func openReadrCount(raw string) (int, bool) {
+	value, ok := openDigits(raw)
+	if !ok || value < openReadrCountMin || value > openReadrCountMax {
+		return 0, false
+	}
+	return value, true
+}
+
+func openReadrScore(raw string) (string, bool) {
+	value, ok := openDigits(raw)
+	if !ok || value > 100 {
+		return "", false
+	}
+	return strconv.Itoa(value), true
+}
+
+func openReadrSeed(raw string) (string, bool) {
+	if raw == "" || len(raw) > 24 {
+		return "", false
+	}
+	for _, char := range raw {
+		switch {
+		case char >= 'a' && char <= 'z':
+		case char >= 'A' && char <= 'Z':
+		case char >= '0' && char <= '9':
+		case char == '-' || char == '_':
+		default:
+			return "", false
+		}
+	}
+	return raw, true
+}
+
+func openReadrName(raw string) (string, bool) {
+	if raw == "" || len(raw) > 24 {
+		return "", false
+	}
+	for _, char := range raw {
+		switch {
+		case char >= 'a' && char <= 'z':
+		case char >= 'A' && char <= 'Z':
+		case char >= '0' && char <= '9':
+		case char == ' ' || char == '-' || char == '.' || char == '\'':
+		default:
+			return "", false
+		}
+	}
+	return raw, true
 }
 
 func openNumber(raw string) (int, bool) {

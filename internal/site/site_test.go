@@ -856,6 +856,7 @@ func openLocation(t *testing.T, target string) *url.URL {
 func TestOpenAppRedirectsToAppWithoutQuery(t *testing.T) {
 	cases := map[string]string{
 		"game-be-mathr":      "https://creatorbe.github.io/games/be-mathr/",
+		"game-be-readr":      "https://creatorbe.github.io/games/be-readr/",
 		"be-cleanr-markdown": "https://creatorbe.github.io/tools/be-cleanr-markdown/",
 	}
 	for slug, want := range cases {
@@ -1053,8 +1054,97 @@ func TestOpenSettingsRules(t *testing.T) {
 		if err != nil {
 			t.Fatalf("query %q is not parsable: %v", item.query, err)
 		}
-		if got := openSettings(values).Encode(); got != item.want {
+		if got := openSettings("game-be-mathr", values).Encode(); got != item.want {
 			t.Errorf("openSettings(%q) = %q, want %q", item.query, got, item.want)
 		}
+	}
+}
+
+func TestOpenReadrSettingsRules(t *testing.T) {
+	cases := []struct {
+		query string
+		want  string
+	}{
+		{"", ""},
+		{"count=5", "count=5"},
+		{"count=0", ""},
+		{"count=21", ""},
+		{"count=abc", ""},
+		{"tier=easy", "tier=easy"},
+		{"tier=hard", "tier=hard"},
+		{"tier=sangat", ""},
+		{"src=mix", "src=mix"},
+		{"src=ayat", "src=ayat"},
+		{"src=other", ""},
+		{"sh=1", "sh=1"},
+		{"sh=0", "sh=0"},
+		{"sh=2", ""},
+		{"score=88", "score=88"},
+		{"score=101", ""},
+		{"score=8%2F5", ""},
+		{"seed=abc123", "seed=abc123"},
+		{"seed=has%20space", ""},
+		{"seed=%3Cscript%3E", ""},
+		{"name=Aisyah", "name=Aisyah"},
+		{"name=Zaki%20A", "name=Zaki+A"},
+		{"name=%3Cscript%3E", ""},
+		{"lang=en", "lang=en"},
+		{"lang=fr", ""},
+		{"next=https://evil.example", ""},
+	}
+	for _, item := range cases {
+		values, err := url.ParseQuery(item.query)
+		if err != nil {
+			t.Fatalf("query %q is not parsable: %v", item.query, err)
+		}
+		if got := openSettings("game-be-readr", values).Encode(); got != item.want {
+			t.Errorf("openReadrSettings(%q) = %q, want %q", item.query, got, item.want)
+		}
+	}
+}
+
+func TestOpenReadrRedirectsWithItsOwnSettings(t *testing.T) {
+	query := openLocation(t, "/open/game-be-readr?count=5&tier=easy&src=mix&score=88").Query()
+	if query.Get("count") != "5" {
+		t.Errorf("count = %q, want 5", query.Get("count"))
+	}
+	if query.Get("tier") != "easy" {
+		t.Errorf("tier = %q, want easy", query.Get("tier"))
+	}
+	if query.Get("score") != "88" {
+		t.Errorf("score = %q, want 88", query.Get("score"))
+	}
+}
+
+func TestOpenReadrIgnoresMathrParameters(t *testing.T) {
+	query := openLocation(t, "/open/game-be-readr?from=1&to=10&ops=add&timer=60").Query()
+	for _, key := range []string{"from", "to", "ops", "timer", "limit"} {
+		if query.Has(key) {
+			t.Errorf("%s = %q, want absent", key, query.Get(key))
+		}
+	}
+}
+
+func TestOpenMathrIgnoresReadrParameters(t *testing.T) {
+	query := openLocation(t, "/open/game-be-mathr?count=5&tier=easy&src=mix&sh=1").Query()
+	for _, key := range []string{"count", "tier", "src", "sh"} {
+		if query.Has(key) {
+			t.Errorf("%s = %q, want absent", key, query.Get(key))
+		}
+	}
+}
+
+func TestAppListIncludesBeReadr(t *testing.T) {
+	found := false
+	for _, app := range apps {
+		if app.Name == "game-be-readr" {
+			found = true
+			if app.URL != "https://creatorbe.github.io/games/be-readr/" {
+				t.Errorf("URL = %q", app.URL)
+			}
+		}
+	}
+	if !found {
+		t.Error("game-be-readr is not listed")
 	}
 }
